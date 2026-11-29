@@ -4,82 +4,86 @@ part: 1
 blurb: Count button presses, and find out why that's harder than it sounds. Edges, bounce, debouncing and metastability.
 ---
 
-This lesson's project sounds like the easiest one yet: count how many times the button has been pressed, and show the count on the display. You'll write it in a few minutes, it'll pass a simple test, and then the virtual board will show you that it doesn't work. Real buttons are messier than the clean 0s and 1s you've been testing with.
+Count how many times SW2 has been pressed. You'll write it in a few minutes, and then the virtual board, whose button bounces like a real one, will show you it doesn't work.
 
-## Counting presses, not clocks
-
-The obvious first attempt:
-
-```verilog
-always @(posedge clk)
-  if (!BTN) count <= count + 1;
+```recall
+Q: In a clocked block, `x <= y; y <= x;`. What happens?
+A: They swap, because every right-hand side is read before any register changes.
+From: Lesson 7 · [HDLBits: Alwaysblock2](https://hdlbits.01xz.net/wiki/alwaysblock2)
 ```
 
-Hold the button for a quarter of a second and that adds three million. The counter runs on every clock while the button is down. You want it to count *presses*: the moment the button goes from up to down, once.
+## Read
 
-That moment is an *edge*, and you detect it by remembering what the button was doing one clock ago:
-
-```verilog
-reg btn_prev = 1;
-always @(posedge clk) btn_prev <= BTN;
-wire pressed = btn_prev & ~BTN;   // was up last clock, is down now
+```resource
+title: Edge detection
+url: https://hdlbits.01xz.net/wiki/edgedetect
+source: HDLBits
+time: 10 min
+do: Solve it. A press is the one clock where the input changes, not the whole time it's held. Then try **Edgedetect2**.
 ```
 
-`pressed` is high for exactly one clock cycle per press. Single-cycle pulses like that are how one part of a design tells another part "something just happened", and you'll write this two-flip-flop pattern hundreds of times.
-
-@exercise edge
-
-Once your edge detector passes, go to the Board tab and press the button a few times. Watch the count.
-
-## Bounce
-
-It probably went up by more than one per press. Sometimes by two or three, sometimes by ten.
-
-When the metal contacts inside a push button come together, they don't just touch and stay touched. They hit, spring apart, hit again, and rattle for a few milliseconds before settling down. To you that's one press. To a circuit sampling the pin twelve million times a second, it's a burst of presses and releases.
+```resource
+title: A Guide to Debouncing
+url: https://www.ganssle.com/debouncing.htm
+source: Jack Ganssle
+time: 20 min
+do: Read it all. He measured real switches: look at how long they bounced and how much that varied. Then pick a debounce time for SW2.
+```
 
 @widget bounce
 
-The virtual board's button bounces like a real one (for about four milliseconds, with random timing), so your edge detector is faithfully counting every rattle.
-
-The fix is called debouncing, and the idea is to refuse to believe the button until it's held still for a while. Keep a "stable" version of the button. Whenever the raw input disagrees with the stable version, count how long it's been disagreeing. If it disagrees continuously for, say, 5 milliseconds, accept the new value. If it flips back before then, reset the count.
-
-```verilog
-reg        stable = 1;
-reg [15:0] timer = 0;          // 2^16 clocks = 5.5 ms at 12 MHz
-always @(posedge clk) begin
-  if (btn_sync == stable)
-    timer <= 0;                // agrees: nothing to do
-  else if (&timer)             // disagreed for 65,535 clocks in a row
-    stable <= btn_sync;
-  else
-    timer <= timer + 1;
-end
+```resource
+title: Debouncer
+url: https://www.fpga4fun.com/Debouncer.html
+source: Jean Nicolle, fpga4fun
+time: 10 min
+do: Read it all. It has both of today's ideas, a two-flip-flop synchroniser and a counter-based debouncer, in one small module.
 ```
 
-Then do your edge detection on `stable` instead of the raw pin. The `&timer` there is the reduction AND from lesson 3: it's 1 when every bit of the timer is 1, which saves writing out the number 65,535.
-
-## Metastability, the scary one
-
-There's one more problem, and it's subtler. Your flip-flops sample on the clock edge. The button can change *whenever it likes*, with no regard for your clock. Every so often it'll change at almost exactly the moment a flip-flop is sampling it.
-
-A flip-flop needs its input to be stable for a tiny window around the clock edge, a fraction of a nanosecond. If the input moves inside that window, the flip-flop can end up stuck between 0 and 1 for a while before falling one way or the other. That's *metastability*. It's rare and it's random, and worse, while it lasts, different gates reading that flip-flop can see different values. A state machine can end up in a state that shouldn't be possible.
-
-The standard cure is cheap. Pass every asynchronous input through two flip-flops in a row before using it:
-
-```verilog
-reg [1:0] sync = 2'b11;
-always @(posedge clk) sync <= {sync[0], BTN};
-wire btn_sync = sync[1];
+```resource
+title: Metastability
+url: https://en.wikipedia.org/wiki/Metastability_(electronics)
+source: Wikipedia
+time: 8 min
+do: Read the introduction and **Synchronous circuits**. A gate-level simulator only knows 0 and 1, so the simulator can't show you this one. The synchroniser is still required.
 ```
 
-If the first flip-flop goes metastable, it almost certainly settles within one clock period, before the second one samples it. The chance of a failure doesn't drop to zero, but for a 12 MHz design it drops to roughly once in the lifetime of the universe. Everything that comes into your design from the outside world and isn't already synchronised to your clock (buttons, serial data, signals from other chips with their own clocks) gets a synchroniser. No exceptions.
+```resource
+title: Some Simple Clock-Domain Crossing Solutions
+url: https://zipcpu.com/blog/2017/10/20/cdc.html
+source: Dan Gisselquist, ZipCPU
+time: 15 min
+do: Read up to the end of the two flip-flop synchroniser. A button is a signal from another clock domain, one with no clock at all.
+```
 
-The simulator can't show you metastability (it's an analog effect, and a gate-level simulator only knows 0 and 1), so this is one you have to take on trust. It's real, though, and a missing synchroniser is one of the classic "it fails once a week and we don't know why" bugs.
+## Build
 
-## Project: a press counter that tells the truth
+@exercise edge
 
-Put the three pieces in a row: synchroniser, debouncer, edge detector. Count presses on the two hex digits. The tests press the button with realistic bounce and check the count goes up by exactly one each time, and that a 1 ms glitch on the line doesn't count at all.
+Run it on the virtual board and press the button ten times. Then do it properly. SW2 is active low, so check which edge counts as a press.
 
 @exercise debounce
 
-From here on, every design in this course that reads a button uses this chain. Lesson 12 turns it into a module you can drop into Icestudio.
+```predict
+Q: Your debouncer waits 5 ms. A person can press a button about 10 times a second. Is 5 ms too long?
+A: No. 10 presses a second is 100 ms per press, so 5 ms is short beside it. Debounce too long and fast presses get lost; too short and bounces get through. Ganssle's measurements are how you choose.
+```
+
+```reflect
+Every input from outside the chip goes through two flip-flops first. Why two, and why doesn't the simulator need them?
+```
+
+```sidequest
+heading: More practice
+hint: Optional.
+
+title: Edgecapture
+link: https://hdlbits.01xz.net/wiki/edgecapture
+time: 15 min
+why: Catching a falling edge on 32 bits and holding it until reset.
+
+title: How to eliminate button bounces with digital logic
+link: https://zipcpu.com/blog/2017/08/04/debouncing.html
+time: 25 min
+why: A longer look at debouncers, with measurements from a real board.
+```

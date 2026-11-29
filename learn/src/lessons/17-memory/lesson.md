@@ -1,67 +1,76 @@
 ---
 title: Memory
 part: 3
-blurb: Block RAM, what makes the tools use it, filling it at power-up, and a little line editor that reverses what you type.
+blurb: Block RAM, what makes the tools use it, filling it at power-up, and a line editor that reverses what you type.
 ---
 
-So far all your storage has been flip-flops: a few per counter, eight per shift register. The iCE40UP5K has 5,280 of them, which sounds like a lot until you want to store a screen of text, a recording, or a program. For that, the chip has dedicated memory blocks: 30 blocks of 4 kilobits each, called *block RAM* (BRAM), plus four big 256-kilobit blocks of *single-port RAM* (SPRAM). That's 15 KB and 128 KB respectively. The Apple I in lesson 23 had 4 KB of RAM in its standard configuration, and the SPRAM alone could hold 32 of those.
+The iCE40UP5K has 30 blocks of 4-kilobit RAM, and four much bigger single-port RAMs. Yosys only uses them if you describe a memory the way they work. Today you write one that does, check it landed in block RAM, and use it to reverse lines of text from the serial port.
 
-## Describing a memory
-
-In Verilog, a memory is an array of registers:
-
-```verilog
-reg [7:0] mem [0:255];      // 256 words of 8 bits
+```recall
+Q: How many clocks does a UART receiver wait after the start bit's falling edge before it samples the first data bit?
+A: About 1.5 bit periods: half a bit to reach the middle of the start bit, then one more to reach the middle of bit 0.
+From: Lesson 16 · [fpga4fun: Serial interface 4](https://www.fpga4fun.com/SerialInterface4.html)
 ```
 
-That declares 256 entries, each 8 bits wide. You write to it in a clocked block, and read from it with an index:
+## Read
 
-```verilog
-always @(posedge clk) begin
-  if (we) mem[waddr] <= wdata;
-  rdata <= mem[raddr];
-end
+```resource
+title: Verilog Vectors and Arrays
+url: https://projectf.io/posts/verilog-vectors-arrays/
+source: Will Green, Project F
+time: 15 min
+do: Read **What is a Vector?**, **Slicing Vectors** and **Arrays**. `reg [7:0] mem [0:255];` is 256 bytes, not one 2048-bit vector.
 ```
 
-Yosys recognises this pattern and maps it onto a block RAM. But only if you write it in a way the block RAM can actually do, and that's the important part of this lesson.
+```resource
+title: Memory handling
+url: https://yosyshq.readthedocs.io/projects/yosys/en/latest/using_yosys/synthesis/memory.html
+source: YosysHQ
+time: 15 min
+do: Read the introduction, then in **Supported memory patterns** compare **Asynchronous-read single-port RAM** with **Synchronous single-port RAM with read-first behavior**. Work out why a read inside `always @(posedge clk)` can map to block RAM and a read in an `assign` can't.
+```
 
-## Why the read has to be clocked
+```resource
+title: Initialize Memory in Verilog
+url: https://projectf.io/posts/initialize-memory-in-verilog/
+source: Will Green, Project F
+time: 10 min
+do: Read **Verilog Syntax**, **Memory File Syntax** and **Yosys**. `$readmemh` fills a memory at synthesis time, so the bitstream already holds the data. In the browser there's only one file, so these exercises use `initial` instead.
+```
 
-Look at `rdata <= mem[raddr];`. The read happens on a clock edge, so `rdata` shows the contents of `raddr` one clock *after* you set the address. That's called a *synchronous read*, and it's how the iCE40's block RAM physically works: it latches the address on the clock edge and produces the data afterwards.
+```resource
+title: Memory Usage Guide for iCE40 Devices
+url: https://www.latticesemi.com/view_document?document_id=47775
+source: Lattice Semiconductor
+time: 10 min
+do: Read the overview of the `SB_RAM40_4K` block: 4 Kbit, and the widths and depths it can be configured as. Then work out how many blocks 8 KB of RAM needs.
+```
 
-Now suppose you write the read as a plain `assign rdata = mem[raddr];`. That asks for the data in the same clock as the address, an *asynchronous read*. The block RAM can't do that. Yosys does what it can: it builds your memory out of flip-flops and a gigantic multiplexer instead. For 256 bytes that's 2,048 flip-flops (40% of the chip) and a mux tree to match, and for anything larger it simply doesn't fit.
+```predict
+Q: Your 256 × 8-bit RAM is 2 Kbit. How many of the UP5K's 30 block RAMs will it use?
+A: One. Each block holds 4 Kbit, so half of it goes unused.
+```
 
-So the rule for FPGA memories: **register the read**. Your logic has to cope with the data arriving one clock later. It's the first time a design here has had *latency*, and it won't be the last; lesson 19 is largely about it.
+## Build
 
 @exercise ram
 
-When it passes, press **build for Icey** and check the chip view. The memory should show up as one purple block RAM. The few dozen logic cells around it are mostly just carrying the 33 input and output signals between the pins and the RAM. Then, for comparison, change the read to an `assign` and build again.
-
-## Filling it at power-up
-
-A memory can start with contents in it, which makes it a ROM if you never write to it. For a few values, an `initial` block works:
-
-```verilog
-initial begin
-  mem[0] = "H";
-  mem[1] = "i";
-end
-```
-
-For anything bigger, keep the data in a separate file and load it with `$readmemh`:
-
-```verilog
-initial $readmemh("font.hex", mem);
-```
-
-The file is plain text with one hex value per line. Yosys reads it at synthesis time and puts the contents straight into the bitstream, so the memory is full the instant the FPGA starts. It's how you'll load the Apple I's monitor program and its character font. (The browser has only one file, so the exercises here use `initial`. On your own machine, use `$readmemh`.)
-
-## Project: a backwards line editor
-
-Type a line in the terminal. Icey stores each character in block RAM as it arrives. When you press Enter, it sends the line back to you reversed, followed by `\r\n`. Type `hello` and you get `olleh`.
-
-You'll need your `uart_rx` and `uart_tx`, a RAM, a write pointer that counts up as characters arrive, and a state machine that, on Enter (byte 13), walks the pointer back down and sends each character. Watch out for the RAM's one-clock read latency: set the address, then use the data on the *next* clock.
-
-Ignore anything past 255 characters. The tests send a few lines of different lengths, including an empty one, which should come back as just `\r\n`.
+Build it for Icey and find the block RAM in the chip view. Then move the read into an `assign` and build again, and compare the logic cell count.
 
 @exercise reverse
+
+On the board, type a line in the serial terminal and press Enter.
+
+```reflect
+Why does a block RAM's read take a clock, and what did that change about the state machine in your line editor?
+```
+
+```sidequest
+heading: More practice
+hint: Optional.
+
+title: SPRAM on iCE40 FPGA
+link: https://projectf.io/posts/spram-ice40-fpga/
+time: 20 min
+why: The UP5K's four 256 Kbit single-port RAMs: 128 KB in all, which is a lot more than the block RAMs.
+```

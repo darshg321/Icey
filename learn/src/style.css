@@ -69,6 +69,8 @@ header nav a:hover, header nav a.on { color: var(--ink); }
 .path b { display: block; font-size: 16px; margin-bottom: 4px; }
 .path span { display: block; font-size: 14px; color: var(--ink2); line-height: 1.5; }
 .path em { display: block; font-style: normal; font-size: 14px; color: var(--accent); margin-top: 8px; }
+.path.start { border-color: var(--accent); background: var(--accent-bg); }
+.path.start:hover { border-color: var(--ink); }
 .track { margin-top: 64px; scroll-margin-top: calc(var(--head) + 16px); }
 .track h2 { font-size: 26px; letter-spacing: -.015em; margin: 0 0 6px; }
 .track h2 small { font-size: 14px; font-weight: 400; color: var(--ink3); margin-left: 8px; }

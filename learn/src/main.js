@@ -1,5 +1,5 @@
 import './style.css';
-import { PARTS, LESSONS, CHIP, lessonById, siblingsOf } from './course.js';
+import { PARTS, LESSONS, CHIP, COUNTLESS, TRACKS, lessonById, siblingsOf } from './course.js';
 import { renderLesson } from './markdown.js';
 import { Workbench } from './ui/workbench.js';
 import { progress } from './progress.js';
@@ -18,12 +18,13 @@ function lessonDone(l) {
 }
 
 function header(current) {
-  const where = current ? (current.path === 'chip' ? 'chip' : 'course') : '';
+  const where = current ? (current.path || 'course') : '';
   return `<header class="top">
     <a href="#/" class="logo">Icey</a>
     <nav>
-      <a href="#/chip" class="${where === 'chip' ? 'on' : ''}">Make a chip</a>
       <a href="#/course" class="${where === 'course' ? 'on' : ''}">Course</a>
+      <a href="#/chip" class="${where === 'chip' ? 'on' : ''}">Make a chip</a>
+      <a href="#/countless" class="${where === 'countless' ? 'on' : ''}">Countless</a>
     </nav>
     <span class="spacer"></span>
     <span class="tc-status"></span>
@@ -39,6 +40,8 @@ function home(focus) {
   document.title = 'Icey: learn hardware by building it';
   const chipDone = CHIP.lessons.filter(lessonDone).length;
   const courseDone = LESSONS.filter(lessonDone).length;
+  const countlessDone = COUNTLESS.lessons.filter(lessonDone).length;
+  const nextCountless = COUNTLESS.lessons.find(l => !lessonDone(l)) || COUNTLESS.lessons[0];
   const nextChip = CHIP.lessons.find(l => !lessonDone(l)) || CHIP.lessons[0];
   const nextCourse = LESSONS.find(l => !lessonDone(l)) || LESSONS[0];
   app.innerHTML = `${header()}
@@ -46,23 +49,35 @@ function home(focus) {
     <section class="hero">
       <div class="hero-text">
         <h1>Learn hardware by building it.</h1>
-        <p>Verilog and FPGAs on <a href="https://github.com/darshg321/Icey">Icey</a>, an Uno-sized iCE40 board. The real toolchain runs in this page: Yosys turns your code into gates, a simulator runs those gates on a picture of the board, and nextpnr builds a bitstream for the real one.</p>
+        <p>Verilog and FPGAs on <a href="https://github.com/darshg321/Icey">Icey</a>, an Uno-sized iCE40 board. The real toolchain runs in this page: Yosys turns your code into gates, a simulator runs those gates on a picture of the board, and nextpnr builds a bitstream for the real one. The explaining is done by the people who wrote the best material on each topic (HDLBits, Project F, fpga4fun, ZipCPU, the datasheets), and this site links you to it, then gives you something to build and tests that tell you what's wrong.</p>
         <div class="paths">
+          <a class="path start" href="#/l/${nextCourse.id}">
+            <b>Start here: the course</b>
+            <span>${LESSONS.length} lessons, from a button and an LED to a CPU and an Apple I. Each one sends you to the best writing on the topic, then you build it for Icey. Lesson 1 runs in this page with nothing to install; you need the board from lesson 10.</span>
+            <em>${courseDone ? `Continue: lesson ${nextCourse.num} →` : 'Start lesson 1 →'}</em>
+          </a>
           <a class="path" href="#/l/${nextChip.id}">
             <b>Make a chip</b>
-            <span>One project: a VGA graphics chip, from your first line of Verilog to a layout ready for tapeout. ${CHIP.lessons.length} sessions of about 30 minutes.</span>
+            <span>One project instead of a course: a VGA graphics chip, from your first line of Verilog to a layout ready for tapeout, tested on Icey. ${CHIP.lessons.length} sessions of about 30 minutes.</span>
             <em>${chipDone ? `Continue: session ${nextChip.num} →` : 'Start →'}</em>
           </a>
-          <a class="path" href="#/l/${nextCourse.id}">
-            <b>The full course</b>
-            <span>${LESSONS.length} lessons, from an LED to a CPU and an Apple I. Deeper and broader; the chip project links into it.</span>
-            <em>${courseDone ? `Continue: lesson ${nextCourse.num} →` : 'Start →'}</em>
+          <a class="path" href="#/l/${nextCountless.id}">
+            <b>Countless</b>
+            <span>Design a handwritten-digit reader chip, verify it on Icey, and build an ASIC layout locally. ${COUNTLESS.lessons.length} self-paced sessions.</span>
+            <em>${countlessDone ? `Continue: day ${nextCountless.num} →` : 'Start →'}</em>
           </a>
         </div>
       </div>
       <img class="hero-img" src="${BASE}img/icey-photo.webp" alt="The Icey board from above">
     </section>
 
+    <section class="track" id="course">
+      <h2>The course <small>${courseDone ? `${courseDone} of ${LESSONS.length} done` : ''}</small></h2>
+      ${PARTS.map(p => `
+        <h3>${p.title}</h3>
+        <p class="muted">${p.blurb}</p>
+        <ol class="rows">${LESSONS.filter(l => l.part === p.n).map(l => row(l, l.num)).join('')}</ol>`).join('')}
+    </section>
     <section class="track" id="chip">
       <h2>Make a chip <small>${chipDone ? `${chipDone} of ${CHIP.lessons.length} done` : ''}</small></h2>
       <p class="lead">${CHIP.blurb}</p>
@@ -71,13 +86,13 @@ function home(focus) {
         <p class="muted">${p.blurb}</p>
         <ol class="rows">${CHIP.lessons.filter(l => l.part === p.n).map(l => row(l, l.num)).join('')}</ol>`).join('')}
     </section>
-
-    <section class="track" id="course">
-      <h2>The full course <small>${courseDone ? `${courseDone} of ${LESSONS.length} done` : ''}</small></h2>
-      ${PARTS.map(p => `
+    <section class="track" id="countless">
+      <h2>Countless <small>${countlessDone ? `${countlessDone} of ${COUNTLESS.lessons.length} done` : ''}</small></h2>
+      <p class="lead">${COUNTLESS.blurb}</p>
+      ${COUNTLESS.phases.map(p => `
         <h3>${p.title}</h3>
         <p class="muted">${p.blurb}</p>
-        <ol class="rows">${LESSONS.filter(l => l.part === p.n).map(l => row(l, l.num)).join('')}</ol>`).join('')}
+        <ol class="rows">${COUNTLESS.lessons.filter(l => l.part === p.n).map(l => row(l, l.num)).join('')}</ol>`).join('')}
     </section>
     <footer class="muted small">Icey is open hardware (OSHWA CA000078). Yosys and nextpnr in the browser come from the YoWASP project. <a href="#" class="reset-progress">Reset my progress</a></footer>
   </main>`;
@@ -116,9 +131,13 @@ function makeReader(side, hasWb) {
   };
 }
 
+// Sites that refuse to be shown in a frame open in a new tab instead.
+// (checked against their X-Frame-Options / frame-ancestors headers)
+const NO_FRAME = /^https?:\/\/([^/]+\.)?(github\.com|sparkfun\.com|latticesemi\.com|sbprojects\.net|masswerk\.at|adafruit\.com|youtube\.com|chipverify\.com|winbond\.com|archive\.org)\//;
+
 window.addEventListener('icey:read', e => {
   const { url, title } = e.detail;
-  if (reader && window.innerWidth > 1100) reader.open(url, title);
+  if (reader && window.innerWidth > 1100 && !NO_FRAME.test(url)) reader.open(url, title);
   else window.open(url, '_blank', 'noopener');
 });
 
@@ -126,6 +145,7 @@ function lesson(id) {
   const l = lessonById(id);
   if (!l) return home();
   const chip = l.path === 'chip';
+  const track = TRACKS[l.path];
   document.title = `${l.title} · Icey`;
   const list = siblingsOf(l);
   const idx = list.indexOf(l);
@@ -133,17 +153,17 @@ function lesson(id) {
   const hasEx = l.exercises.length > 0;
   const hasRes = /```(resource|sidequest)/.test(l.body);
   const side = hasEx || hasRes;
-  const phase = chip ? CHIP.phases.find(p => p.n === l.part) : PARTS.find(p => p.n === l.part);
+  const phase = (track ? track.phases : PARTS).find(p => p.n === l.part);
   app.innerHTML = `${header(l)}
   <main class="lesson ${side ? 'with-side' : ''}">
     <article class="prose">
-      <div class="kicker">${chip ? `Session ${l.num} of ${list.length}` : `Lesson ${l.num}`} · ${phase?.title || ''}</div>
+      <div class="kicker">${l.path === 'countless' ? `Day ${l.num} of ${list.length}` : chip ? `Session ${l.num} of ${list.length}` : `Lesson ${l.num}`} · ${phase?.title || ''}</div>
       <h1>${l.title}</h1>
       ${renderLesson(l.body)}
       <nav class="pager">
         ${prev ? `<a href="#/l/${prev.id}">← ${prev.title}</a>` : '<span></span>'}
         ${!hasEx ? `<button class="mark-read ${progress.isDone(`read:${l.id}`) ? 'on' : ''}">${progress.isDone(`read:${l.id}`) ? '✓ Done' : 'Mark as done'}</button>` : ''}
-        ${next ? `<a href="#/l/${next.id}">${next.title} →</a>` : `<a href="#/${chip ? 'chip' : 'course'}">All ${chip ? 'sessions' : 'lessons'}</a>`}
+        ${next ? `<a href="#/l/${next.id}">${next.title} →</a>` : `<a href="#/${l.path || 'course'}">All ${l.path === 'countless' ? 'days' : chip ? 'sessions' : 'lessons'}</a>`}
       </nav>
     </article>
     ${side ? `<aside class="side">${hasEx ? '<div class="wb"></div>' : ''}</aside>` : ''}
@@ -220,7 +240,7 @@ function route() {
   } else {
     app.dataset.lesson = '';
     reader = null;
-    home(parts[0] === 'chip' || parts[0] === 'course' ? parts[0] : null);
+    home(parts[0] === 'chip' || parts[0] === 'countless' || parts[0] === 'course' ? parts[0] : null);
   }
 }
 

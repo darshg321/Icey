@@ -1,70 +1,73 @@
 ---
 title: A breathing light, in Icestudio
 part: 2
-blurb: Dimming an LED that can only be on or off, the RGB LED on Icey, and building a project out of blocks in Icestudio.
+blurb: Dimming an LED that can only be on or off, gamma, Icey's RGB LED, and building a design out of blocks in Icestudio.
 ---
 
-An FPGA pin is either high or low. There's no "half". Yet the mood lamp at the end of this lesson fades smoothly between colours, using nothing but on and off.
+An LED pin is either on or off, but switch it fast enough and your eye sees brightness. Today you dim an LED, make Icey's RGB LED breathe, build a mood lamp, and then rebuild it as a block diagram in Icestudio.
 
-The trick is to switch faster than eyes can follow. Turn an LED on for 25% of the time and off for 75%, thousands of times a second, and it looks a quarter as bright. You saw this by accident in lesson 6, when the low bits of a counter made the LEDs glow at half brightness. Doing it on purpose is called *pulse-width modulation*, or PWM, and it dims LEDs, sets motor speeds, and (with a filter) even makes audio.
-
-## PWM in one comparison
-
-Take a free-running 8-bit counter, 0 to 255 and round again. Compare it to an 8-bit brightness value. While the counter is below the brightness, the output is on:
-
-```verilog
-reg [7:0] pwm_count = 0;
-always @(posedge clk) pwm_count <= pwm_count + 1;
-assign led = (pwm_count < duty);
+```recall
+Q: Why can any function of four inputs fit in one iCE40 logic cell?
+A: A logic cell has a 4-input LUT, which is a 16-entry truth table, and 4 inputs have only 16 combinations.
+From: Lesson 11 · [IceStorm: LOGIC Tile](https://prjicestorm.readthedocs.io/en/latest/logic_tile.html)
 ```
 
-With `duty` at 64 the LED is on for 64 counts out of every 256, a quarter of the time. At 12 MHz the whole 256-count cycle repeats 46,875 times a second, far too fast to see any flicker. The fraction of time spent on is called the *duty cycle*.
+## Read
+
+```resource
+title: Pulse Width Modulation
+url: https://learn.sparkfun.com/tutorials/pulse-width-modulation/all
+source: SparkFun
+time: 8 min
+do: Read **Duty Cycle** and **Examples**. PWM in one sentence: on for some fraction of every period.
+```
+
+```resource
+title: PWM, sigma-delta and one-bit DAC
+url: https://www.fpga4fun.com/PWM_DAC.html
+source: Jean Nicolle, fpga4fun
+time: 10 min
+do: Read the PWM part. The whole PWM generator is a counter and one comparison.
+```
+
+```resource
+title: LED Tricks: Gamma Correction
+url: https://learn.adafruit.com/led-tricks-gamma-correction/the-issue
+source: Phillip Burgess, Adafruit
+time: 10 min
+do: Read **The Issue** and **The Quick Fix**. Why a linear ramp looks wrong to your eye. Squaring the level is a cheap approximation of their table.
+```
+
+## On Icey
+
+The RGB LED is common-anode on 5 V, with its three cathodes on the iCE40's LED driver pins. **0 lights a colour.** The colour order is not what you'd guess: `RGB0` is red, `RGB1` is **blue**, `RGB2` is **green**. A plain output pin works, which is what the exercises use. The chip also has a current-limited driver, `SB_RGBA_DRV`, which you can try on the board:
+
+```resource
+title: iCE40 LED Driver User Guide
+url: https://www.latticesemi.com/view_document?document_id=50668
+source: Lattice Semiconductor
+time: 10 min
+do: Optional. Read the overview and the `SB_RGBA_DRV` ports and parameters. The same block appears in the Technology Library, section 7.4.3.
+```
+
+## Build
 
 @exercise pwm
 
-The virtual board averages each LED's brightness over every screen refresh, the same way your eye does. Slide the switches and watch it dim.
-
-## Breathing
-
-To make the LED breathe, the duty cycle itself has to change slowly, up from 0 to 255 then back down, over a second or two. That's a counter too, a slow one, ticking up and down like the scanner in lesson 7.
-
-If you try it with a straight ramp, the light will look wrong: it seems to spend ages almost fully bright and then dive to black. Eyes don't perceive brightness linearly. Going from 1% to 2% looks like a big jump; going from 90% to 91% looks like nothing. The fix is to bend the curve, so the brightness changes slowly near the bottom and faster near the top. Squaring does a decent job and costs one multiplier:
-
-```verilog
-wire [15:0] sq = level * level;   // 0..65025
-wire [7:0]  duty = sq[15:8];      // keep the top 8 bits
+```predict
+Q: Your PWM counter is 8 bits, at 12 MHz. How many times a second does the LED switch on and off? Will you see flicker?
+A: 12,000,000 / 256 ≈ 47,000 times a second. That's far above the roughly 100 Hz where flicker becomes visible.
 ```
-
-This is called *gamma correction*. Every screen you've ever looked at does a version of it.
-
-## The RGB LED on Icey
-
-Icey has an RGB LED: three LEDs, red, green and blue, in one package. It's wired in a way you need to know about. The three LEDs share a positive connection to 5 V, and each one's negative end goes to an FPGA pin, `RGB0`, `RGB1` and `RGB2`. To light one, the FPGA pulls its pin *low*. So they're active low, like the button. And note the order, because it isn't the obvious one: **RGB0 is red, RGB1 is blue, RGB2 is green**.
-
-Those three pins are special on the iCE40UP5K. They're designed to sink current for LEDs directly, and the proper way to drive them is through a hardware block called `SB_RGBA_DRV`, which limits the current. Driving them as plain outputs also works (that's what the browser exercises do), and it's what the bring-up tests found. When you build for real you can use either.
 
 @exercise breathe
 
-## Project: a mood lamp
-
-The lamp has four modes, and SW2 steps through them: red breathing, green breathing, blue breathing, then a slow rainbow that drifts through all the colours. You'll need:
-
-- your debouncer and edge detector from lesson 8 on `BTN`,
-- a 2-bit mode counter,
-- one breathing level generator,
-- three PWM outputs, with a mux deciding which colours get the breathing level in each mode.
-
-The rainbow is the interesting part. One way: run the three colours from three breathing generators that are a third of a cycle apart. Another: keep a 0–767 "hue" counter, and work out red, green and blue from which third of the range it's in. Either is fine.
-
-The tests run your design with a much shorter breath (`STEP = 1`) and debouncer (`DB_BITS = 4`), so use parameters with those names for the breath timing and the debounce counter width.
-
 @exercise mood
+
+On the real board, **build for Icey** and load it. Check the colours come in the right order.
 
 ## Now in Icestudio
 
-Icestudio is a graphical front end for the same tools. You draw a block diagram: pins on the edges, blocks of logic in the middle, wires between them. Each block can be a library part or a *code block* containing Verilog. Under the hood it writes all the blocks out as one Verilog file and runs Yosys and nextpnr, exactly as you've been doing.
-
-Run Icestudio from the Icey repository (it needs Node.js 24 or newer; the first `npm install` downloads a few hundred megabytes):
+Icestudio is a graphical front end to the same tools. You draw blocks and wires, and each block can hold Verilog. The Icey repository has a fork with an Icey board. It needs Node.js 24 or newer, and the first `npm install` is a few hundred MB:
 
 ```sh
 cd firmware/icestudio
@@ -72,14 +75,18 @@ npm install
 npm start
 ```
 
-Then **Select → Board → UP5K → Icey**. Open `firmware/examples/icestudio/blink.ice` first and press **Upload**, to check everything works. It builds and loads in a few seconds, and you've done it from a GUI this time.
+Choose **Select → Board → UP5K → Icey**, open `firmware/examples/icestudio/blink.ice`, and press **Upload** to check it works. Then read:
 
-Now build the mood lamp there, but split into blocks, the way Icestudio wants:
+```resource
+title: Icestudio User Guide
+url: https://icestudio.readthedocs.io/en/latest/source/userguide.html
+source: FPGAwars
+time: 15 min
+do: Read **Blocks menu** and **Design**. Then, on the [Blocks](https://icestudio.readthedocs.io/en/latest/source/blocks.html) page, read **Input block**, **Output block** and **Code block**.
+```
 
-1. A **clock** code block. Copy the one from `blink.ice`; it holds the `SB_HFOSC` and has one output, `clk_out`.
-2. A **debounce** code block with inputs `clk` and `btn` and an output `press`. Paste in your synchroniser, debouncer and edge detector.
-3. A **lamp** code block with inputs `clk` and `press`, and outputs `r`, `g`, `b`. Paste in the rest.
-4. From the Basic menu, an **Input** block set to `BTN`, and three **Output** blocks set to `RGB0`, `RGB2` and `RGB1` for red, green and blue (that order again).
-5. Wire them up and press **Upload**.
+Rebuild the mood lamp there as three code blocks: a clock block (copy it from `blink.ice`, since Icey has no board clock), a debouncer, and the lamp, wired to an Input block on `BTN` and three Output blocks on `RGB0`, `RGB1`, `RGB2`. Upload it.
 
-Each code block is a module, and Icestudio writes out the module header for you from the ports you list on the block. You type the body: the registers, the `always` blocks, the `assign`s. Compared to text, the drawing is nicer for seeing how big pieces connect, and worse for everything else. Many people prototype in Icestudio and move to plain files as projects grow. That's where Part 3 begins.
+```reflect
+What's better about the block diagram than the text, and what's worse?
+```

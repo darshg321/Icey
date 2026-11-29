@@ -4,64 +4,72 @@ part: 4
 blurb: SPI, the bus that connects Icey's FPGA to its flash, its SD card and its USB host chip. Read the flash's ID from your own logic.
 ---
 
-An FPGA on its own is a brain with no senses. Most of what makes Icey useful is in the chips around the FPGA: 16 megabytes of flash, a microSD card, a USB host controller. All three are wired to the FPGA by the same kind of connection, the Serial Peripheral Interface, SPI. Learning it opens all of them up.
+SPI is how most chips talk to each other on a board: a clock, a wire each way, and a chip select. Today you write an SPI controller and ask Icey's flash chip for its ID.
 
-## SPI
+```recall
+Q: What does a `generate for` loop make?
+A: Copies of hardware, one per iteration, all working at the same time. Nothing loops at run time.
+From: Lesson 20 · [ChipVerify: generate](https://chipverify.com/verilog/verilog-generate-block)
+```
 
-SPI is like the UART's more organised cousin. There's a *controller* (the FPGA, here) and one or more *peripherals*, connected by four wires:
+## Read
 
-- **SCK**, a clock the controller generates.
-- **MOSI**, data from controller to peripheral.
-- **MISO**, data from peripheral to controller.
-- **CS**, chip select, one per peripheral, active low.
+```resource
+title: Serial Peripheral Interface (SPI)
+url: https://learn.sparkfun.com/tutorials/serial-peripheral-interface-spi/all
+source: SparkFun
+time: 15 min
+do: Read from **What's Wrong with Serial Ports?** to **Chip Select (CS)**. Then work out why SPI needs no baud rate.
+```
 
-The controller pulls a chip's CS low to start talking to it. Then, for every bit, it toggles SCK. On each rising edge of SCK, *both* sides sample the data line coming towards them, and on each falling edge, both sides put out their next bit. So every SCK cycle moves one bit each way at the same time. Bytes go most significant bit first. When the conversation is over, CS goes back high.
+```resource
+title: SPI
+url: https://www.fpga4fun.com/SPI1.html
+source: Jean Nicolle, fpga4fun
+time: 15 min
+do: Read **What is SPI?** and the next page, **A simple implementation**. Theirs is the peripheral side; yours is the controller. Both are an 8-bit shift register.
+```
 
-That's "mode 0", which is what nearly everything uses. (There are four modes, which differ in whether SCK idles high or low and which edge samples. When a datasheet says "mode 0 and 3 supported", this is what it means.)
+```resource
+title: W25Q128JV datasheet
+url: https://www.winbond.com/resource-files/W25Q128JV%20RevI%2008232021%20Plus.pdf
+source: Winbond
+time: 15 min
+do: Read section **8.2.27 Read JEDEC ID (9Fh)** and its timing figure. Then look up which SPI modes the chip supports and how fast SCK may go.
+```
 
-Unlike the UART, there's a clock wire, so there's no baud rate to agree on and no need to sample in the middle of bits. The controller can run SCK at whatever speed the peripheral can handle, and even stop halfway through a byte if it wants. This is why SPI goes much faster than a UART: Icey's flash accepts SCK up to 133 MHz for its fast-read commands.
+## On Icey
 
-Look at what both ends are: an 8-bit shift register. The controller's register shifts out of MOSI and in from MISO; the peripheral's does the opposite. After eight clocks, they've swapped contents. Lesson 7 promised shift registers would come back.
+- The flash is on `FLASH_SCK`, `FLASH_CS`, `FLASH_MOSI`, `FLASH_MISO`: the same wires the programmer uses. It lets go of them once the FPGA is configured.
+- Rev 1 can't *boot* from this flash because the boot logic needs two data lines the other way round. From your own logic, the pin names in `icey.pcf` are already correct. Bring-up read the ID this way and got `ef 40 18`.
+- In the browser, the board has a virtual W25Q128 that answers like the real one and shows the last command it got.
+
+## Build
 
 @exercise spi-byte
 
-## The flash chip
-
-Icey's flash is a Winbond W25Q128JV. Like most SPI flash chips, it understands a set of one-byte commands. A few useful ones:
-
-| command | name | then |
-|---|---|---|
-| `9F` | read JEDEC ID | read 3 bytes: manufacturer, memory type, capacity |
-| `03` | read data | send a 3-byte address, then read as many bytes as you like |
-| `05` | read status | read 1 byte; bit 0 is "busy writing" |
-| `06` | write enable | required before every write or erase |
-
-The JEDEC ID is the "who are you?" command. Winbond's manufacturer code is `EF`, and `40 18` means a 128-megabit chip of this family. Reading it back is the standard first test for any SPI connection, because if you get `ef 40 18`, every wire and every bit of timing is working.
-
-## The flash on Icey
-
-The flash's pins in `icey.pcf` are `FLASH_SCK`, `FLASH_CS`, `FLASH_MOSI` and `FLASH_MISO`. These are the same wires the programmer uses to load bitstreams, which works because the FTDI chip lets go of them once the FPGA is configured.
-
-You might remember from lesson 10 that this board revision can't boot from flash because two data lines are crossed. That only matters when the FPGA's built-in boot logic is in charge, because it insists on particular pins for input and output. From your own logic you can use any pin for anything, and the pin file already has the names the right way round for user designs. The bring-up tests read the ID this way, and got `ef 40 18`.
-
-## Project: who's there?
-
-Press SW2, and Icey reads the flash's JEDEC ID and prints it over serial as `ef 40 18`. In the browser, the board has a virtual W25Q128 that answers like the real one; it shows the last command it received.
-
-Your design wraps `spi_byte` in a state machine: CS low, exchange `9F`, exchange three dummy bytes (`00`, though the flash ignores what you send while it's answering) while collecting what comes back, CS high, then print. For the printing, you'll need to turn each 4-bit nibble into a hex character: `"0" + n` for 0 to 9, `"a" + n - 10` above that. A Verilog `function` is a tidy way to write that once and use it six times:
-
-```verilog
-function [7:0] hexch(input [3:0] n);
-  hexch = (n < 10) ? "0" + n : "a" + n - 10;
-endfunction
+```predict
+Q: SPI mode 0: SCK idles low, data is sampled on the rising edge. When must the controller change MOSI?
+A: On the falling edge (or before the first rising edge), so the data is stable when the peripheral samples it.
 ```
 
-A function is just a named piece of combinational logic. Each place you call it gets its own copy of the circuit.
+For the ID, you'll need nibbles printed as hex characters. A Verilog `function` is a tidy way to write that once; see [ChipVerify: functions](https://chipverify.com/verilog/verilog-functions).
 
 @exercise jedec
 
-## Further: speed, and the SD card
+On the board: build, load, open the serial terminal and press SW2.
 
-The flash supports a *quad* mode, using its WP and HOLD pins as two extra data lines, to move four bits per SCK clock instead of one. The `firmware/examples/flashtest` design on Icey does quad reads and measured 5.97 MB/s against 1.50 MB/s for single-bit reads at the same clock, four times faster, matching every byte of the stored bitstream.
+```sidequest
+heading: Further
+hint: Optional. Both of these are on Icey, and both have working designs in `firmware/examples`.
 
-The microSD card and the MAX3421E USB host chip share a second SPI bus (`SD_SCK`, `SD_MOSI`, `SD_MISO`) with separate chip selects (`SD_CS`, `USB_CS`). An SD card speaks SPI too, but it needs a little ritual to start: at least 74 clocks with CS high, a reset command, a voltage check, and then a loop waiting for the card to finish initialising, before it'll hand over 512-byte sectors. The `firmware/examples/hwtest` design does the SPI from the FPGA and the ritual from Python, which is a good way to explore it before you put it all in hardware.
+title: Quad SPI (flashtest)
+link: https://github.com/darshg321/Icey/blob/main/firmware/README.md
+time: 30 min
+why: The flash can move 4 bits per clock using WP and HOLD as data lines. `examples/flashtest` measured 5.97 MB/s against 1.50 MB/s single-bit. Find the quad read command (6Bh) in the datasheet and compare.
+
+title: SD card and USB host (hwtest)
+link: https://github.com/darshg321/Icey/blob/main/firmware/README.md
+time: 30 min
+why: The microSD slot and the MAX3421E share a second SPI bus (`SD_SCK`, `SD_MOSI`, `SD_MISO`, chip selects `SD_CS` and `USB_CS`). `examples/hwtest` bridges it to Python so you can explore the protocols before building them in hardware.
+```

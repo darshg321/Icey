@@ -47,7 +47,7 @@ The **gl_test** job reruns your cocotb tests on the netlist from the layout: the
 ## 3. See it
 
 - **VGA Playground**: open `https://vga-playground.com/?repo=` followed by your repository's URL. It runs your actual design from GitHub. If the picture is right there, your pinout is right.
-- **On Icey**: go back to session 11, press **build for Icey**, load it (**Upload to Icey (USB)**, or **Download .bin** then `iceyprog.py sram top.bin`), and plug in a VGA monitor. SW2 resets; wire header P1 and P2 to the header's 3V3 or GND pins for pause and effect (don't leave them floating).
+- **On Icey**: go back to session 11, press **build for Icey**, load it (**Upload to Icey (USB)**, or **Download .bin** then `iceyprog.py sram top.bin`), and plug in a VGA monitor. (A VGA-to-HDMI adapter shows black with this build: it can't lock onto a clock made from the internal oscillator. See **What doesn't work** in the [firmware README](https://github.com/darshg321/Icey/blob/main/firmware/README.md).) SW2 resets; wire header P1 and P2 to the header's 3V3 or GND pins for pause and effect (don't leave them floating).
 
 ## 4. Submit
 

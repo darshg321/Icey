@@ -69,7 +69,7 @@ export class Workbench {
     this.editor.value = saved ?? prev ?? ex.starter;
     this.carried = prev != null;
     this.editor.showDiagnostics([]);
-    this.$('.show-solution').style.display = ex.solution ? '' : 'none';
+    this.updateSolutionButton();
     this.$('.build-icey').style.display = ex.icey === false ? 'none' : '';
     for (const t of TABS) this.panel(t).innerHTML = '';
     const tabs = { board: !!(ex.board && ex.board.length), tests: !!(ex.tests && ex.tests.length), waves: true, gates: ex.gates !== false, chip: ex.icey !== false, log: true };
@@ -187,12 +187,14 @@ export class Workbench {
     if (this.ex !== ex) return;
     const failed = results.filter(x => !x.pass);
     if (failed.length) {
+      if (!quiet) this.failedRun();
       this.status(`<b>${results.length - failed.length} of ${results.length} tests pass.</b> ${escapeHtml(failed[0].message || '')}${warnHtml}`, 'bad');
       if (failed[0].wave) renderWaves(this.panel('waves'), failed[0].wave, { title: `${failed[0].name} (failed)` });
       if (!quiet) this.tab('tests');
     } else {
       const first = !progress.isDone(ex.id) && !ex.chipTests;
       if (!ex.chipTests) progress.markDone(ex.id);
+      this.updateSolutionButton();
       this.status(`<b>All ${results.length} tests pass.</b> ${gateNote}.${ex.chipTests ? ' Now press <b>build for Icey</b> to check how it fits on the chip.' : ex.board?.length ? ' Try it on the board.' : ''}${warnHtml}`, 'ok');
       if (results[results.length - 1].wave) renderWaves(this.panel('waves'), results[results.length - 1].wave, { title: results[results.length - 1].name });
       if (!quiet) this.tab(ex.board?.length ? 'board' : 'tests');
@@ -232,6 +234,7 @@ export class Workbench {
     }
     const failed = results.filter(x => !x.pass);
     if (failed.length) {
+      if (!quiet) this.failedRun();
       this.status(`<b>${results.length - failed.length} of ${results.length} checks pass.</b> ${escapeHtml(failed[0].message || '')}`, 'bad');
       const cex = failed.find(x => x.wave);
       if (cex) { renderWaves(this.panel('waves'), cex.wave, { title: `counterexample: ${cex.name}` }); if (!quiet) this.tab('waves'); }
@@ -239,6 +242,7 @@ export class Workbench {
     } else {
       const first = !progress.isDone(ex.id);
       progress.markDone(ex.id);
+      this.updateSolutionButton();
       this.status(`<b>All ${results.length} checks pass.</b>`, 'ok');
       if (!quiet) this.tab('tests');
       if (first && !quiet) this.onPass && this.onPass(ex);
@@ -345,18 +349,35 @@ export class Workbench {
     }
   }
 
+  // The reference solution stays hidden until the learner has really tried:
+  // SOLUTION_AFTER failed runs, or the exercise already passed. It can only be
+  // read, not pasted, so the learner still writes the design themselves.
+  failedRun() {
+    const key = `tries:${this.ex.id}`;
+    localStorage.setItem(key, String((+localStorage.getItem(key) || 0) + 1));
+    this.updateSolutionButton();
+  }
+
+  updateSolutionButton() {
+    const ex = this.ex;
+    const tries = +localStorage.getItem(`tries:${ex.id}`) || 0;
+    const open = ex.solution && (tries >= SOLUTION_AFTER || progress.isDone(ex.id));
+    this.$('.show-solution').style.display = open ? '' : 'none';
+  }
+
   showSolution() {
     const ex = this.ex;
     const box = document.createElement('div');
     box.className = 'solution-pop';
-    box.innerHTML = `<p>Here's one way to do it. Yours doesn't have to match. If you're stuck, read it, close it, and write your own from memory; that sticks far better than pasting.</p><pre></pre>
-      <div><button class="tiny use">put it in the editor</button> <button class="tiny close">close</button></div>`;
+    box.innerHTML = `<p>One way to do it; yours doesn't have to match. Before you read it, go back to the reading for this lesson and to the first failing test, which usually says exactly what's wrong. If you do read it, close it and write your own from memory.</p><pre></pre>
+      <div><button class="tiny close">close</button></div>`;
     box.querySelector('pre').textContent = ex.solution;
     box.querySelector('.close').onclick = () => box.remove();
-    box.querySelector('.use').onclick = () => { this.editor.value = ex.solution; box.remove(); };
     this.root.append(box);
   }
 }
+
+const SOLUTION_AFTER = 5;
 
 const ICEY_PINS = new Set([...ICEY_PCF.matchAll(/set_io\s+(?:-\S+\s+)*([A-Za-z_]\w*)/g)].map(m => m[1]));
 

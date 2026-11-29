@@ -77,11 +77,13 @@ export default [
   {
     id: 'vga-timing',
     title: 'Colour bars',
-    prompt: 'Generate 640×480 VGA timing and draw vertical colour bars, 64 pixels wide, starting with white on the left: colour = `~h[8:6]`. Black outside the visible area.',
+    prompt: 'Write the `h` and `v` counters and the two sync pulses for 640×480, then draw vertical colour bars, 64 pixels wide, starting with white on the left: colour = `~h[8:6]`. Black outside the visible area.',
     starter: `module top(
 ${PORTS}
 );
-${TIMING}
+  // 640x480 @ 60 Hz, from the timing table in the reading
+  reg [9:0] h = 0;   // 0..799 along a line
+  reg [9:0] v = 0;   // 0..524 down the frame
 
   wire [2:0] bar = ~h[8:6];
 

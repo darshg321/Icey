@@ -1,68 +1,91 @@
 ---
 title: 128 cells per clock
 part: 4
-blurb: Conway's Game of Life, built as hardware instead of software. Generate loops, massive parallelism, and why an FPGA beats a PC with a clock more than a hundred times faster.
+blurb: Conway's Game of Life as hardware. Generate loops, massive parallelism, and why an FPGA can beat a PC whose clock is a hundred times faster.
 ---
 
-Part 4 is about the things FPGAs are actually *for*, the things where a $10 chip outruns a desktop computer. The first one is the purest example there is.
+A processor works out one cell at a time. An FPGA can compute as many cells at once as you have logic for. Today you write the Life rule, put 64 copies of it side by side with a `generate` loop, and then look at how Icey's showcase runs a 128 × 128 grid at 2.9 billion cell updates a second.
 
-## The Game of Life
+```recall
+Q: You add pipeline stages to a design's colour path. What else must you change?
+A: Delay everything that has to stay lined up with it (here, hsync and vsync) by the same number of clocks.
+From: Lesson 19 · [ZipCPU: Strategies for pipelining](https://zipcpu.com/blog/2017/08/14/strategies-for-pipelining.html)
+```
 
-John Conway's Game of Life is a grid of cells, each alive or dead. Every generation, every cell looks at its eight neighbours and decides its next state by two rules. A live cell with two or three live neighbours survives; otherwise it dies. A dead cell with exactly three live neighbours comes alive. That's the whole game. From those two rules come gliders that walk across the grid, oscillators, guns that fire gliders forever, and (people have proved this) a working computer, if you make the grid big enough.
+## Read
 
-On a CPU, you'd loop over every cell, count its neighbours, apply the rule, and write the result into a second grid. For a 128×128 grid that's 16,384 cells, each needing eight memory reads and some arithmetic, every generation. A fast PC with well-written NumPy manages about ten thousand generations a second on a grid that size.
+```resource
+title: Conway's Game of Life
+url: https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life
+source: Wikipedia
+time: 10 min
+do: Read **Rules** and the start of **Pattern taxonomy**. Find the glider: it's the pattern the 8 × 8 board starts with.
+```
 
-Now think about it as a circuit. The rule for one cell is a small combinational function of nine bits. There's no reason to compute the cells one at a time. You could build one rule circuit *per cell* and compute them all at once.
+```resource
+title: Popcount255
+url: https://hdlbits.01xz.net/wiki/popcount255
+source: HDLBits
+time: 10 min
+do: Solve it. Counting live neighbours is a popcount of 8 bits.
+```
+
+```resource
+title: Generate blocks
+url: https://chipverify.com/verilog/verilog-generate-block
+source: ChipVerify
+time: 15 min
+do: Read **When are Generate Blocks Evaluated?**, **Generate for loop** and **Generate Loop vs Procedural for Loop**. A `generate` loop is not a loop that runs: it stamps out copies of hardware.
+```
+
+```resource
+title: Adder100i
+url: https://hdlbits.01xz.net/wiki/adder100i
+source: HDLBits
+time: 15 min
+do: Solve it with a `generate` loop of 100 instances.
+```
+
+```resource
+title: Conwaylife
+url: https://hdlbits.01xz.net/wiki/conwaylife
+source: HDLBits
+time: 30 min
+do: Solve it: 16 × 16 Life on a torus, the same wrap-around as the second build. Watch the edge cases.
+```
+
+## Build
 
 @exercise rule
 
-## Copies, by the dozen: generate
-
-You need 64 copies of `life_rule` for an 8×8 board, each wired to a different set of neighbours. Writing 64 instantiations by hand is silly. Verilog's `generate` loop stamps out copies for you:
-
-```verilog
-genvar r, c;
-generate
-  for (r = 0; r < 8; r = r + 1) begin : row
-    for (c = 0; c < 8; c = c + 1) begin : col
-      localparam L = (c + 7) % 8, R = (c + 1) % 8;   // wrap around
-      // ... U and D the same way for the rows
-      life_rule rule(.self(cells[r*8 + c]), .neighbours({...}), .next(next[r*8 + c]));
-    end
-  end
-endgenerate
+```predict
+Q: 64 cells on an 8 × 8 board, each with its own rule circuit. How many clocks does one generation take?
+A: One. Every cell's next state is computed at the same time, and they all load on the same edge.
 ```
-
-Like the `for` loop in the double-dabble converter, this doesn't run. It's a recipe that Yosys follows at build time, producing 64 separate circuits, each with its own wiring. `genvar` declares a loop variable that only exists during that expansion. The names after `begin :` label each copy, so the copies end up called `row[3].col[5].rule` and so on, which you'll see in the log.
-
-The `% 8` makes the board wrap around: the left neighbour of column 0 is column 7. Topologically that's a doughnut, and it means gliders that walk off one edge come back on the other.
-
-Every one of those 64 rule circuits calculates at the same time, on every clock. A whole generation takes one clock cycle. At 12 MHz this design could run twelve million generations a second, if it had any reason to.
 
 @exercise board8
 
-Run it on the board and watch the glider crawl diagonally, leave through the bottom right, and come back in at the top left.
+## On Icey: the full-size version
 
-## The real thing: 128×128 on Icey
+A 128 × 128 grid would need 16,384 rule circuits, far more than the UP5K's 5,280 logic cells. `firmware/examples/icestudio/life.ice` builds **one row** of 128 rules instead, keeps the grid in block RAM, and streams rows through, double-buffered: about 134 clocks per generation at 24 MHz. On the board that measured 178,540 generations a second, 17 times faster than NumPy on the PC driving it, and 19,889 generations matched NumPy cell for cell.
 
-64 cells is a toy. The `life.ice` project in the Icey repository runs a 128×128 grid, and it's worth understanding how, because it shows the trade-off at the heart of FPGA design.
-
-A full 128×128 grid of rule circuits would be 16,384 copies, and each one needs a few LUTs. The UP5K has 5,280 LUTs, so that doesn't fit, not even close. So `life.ice` builds **one row** of rules: 128 copies side by side. The grid itself lives in block RAM, 128 bits per row. Every clock, the engine reads one row from the RAM into a sliding window of three rows (above, current, below), and the 128 rule circuits compute the whole new row at once. The new row goes into a second copy of the grid in RAM, so it doesn't overwrite rows that are still needed. When the generation is done, the two copies swap roles. That's *double buffering*, the same trick graphics cards use to avoid showing half-drawn frames.
-
-So a generation takes 128 clocks, plus a few to fill the window: 134 in total. At 24 MHz that's
-
-24,000,000 / 134 ≈ 179,000 generations per second
-
-and measured on the board it's **178,540 generations per second**, which is **2.93 billion cell updates per second**. That's about 17 times faster than NumPy on the PC that's sending the commands, a machine whose clock runs more than a hundred times faster. The FPGA wins because it does 128 cells of work on every tick of its clock, and the PC, even with clever vector instructions, can't.
-
-The design is also *checked*. The `life.py` script uploads a random grid, lets the FPGA run flat out, reads the grid back, and compares every cell against NumPy running the same number of generations. On the bring-up board it ran about 20,000 generations and matched cell for cell. When you're claiming a design is fast, being able to prove it's also right is what makes the number mean anything. Lesson 24 makes a habit of that.
-
-To run it yourself, open `firmware/examples/icestudio/life.ice` in Icestudio and upload it, or just run the whole show:
+Read **Game of Life** in the [firmware README](https://github.com/darshg321/Icey/blob/main/firmware/README.md), then run it:
 
 ```sh
-./firmware/life-demo.sh
+./firmware/life-demo.sh            # in the terminal
+./firmware/life-demo.sh --vga      # on a monitor too (add --purevga for a plain VGA monitor)
 ```
 
-That script builds and loads the showcase design, then plays the grid in your terminal, runs a benchmark, and finishes with the cell-for-cell proof. If you have a USB keyboard, plug it into Icey's PERIPHERAL port and you can steer the show from the board.
+Open `life.ice` in Icestudio and find the UART, the block RAM, the state machine and the generate loop.
 
-Look at what else you now recognise in that design: a UART at 3 megabaud (8 clocks per bit at 24 MHz), block RAM with a registered read, a state machine scheduling the engine, a generate loop. Everything in it is something you've built.
+```resource
+title: Life on Screen
+url: https://projectf.io/posts/life-on-screen/
+source: Will Green, Project F
+time: 20 min
+do: Optional. A different way to put Life on VGA, with a framebuffer.
+```
+
+```reflect
+The 128-cell row trades parallelism for area. What would change if the chip were twice as big?
+```

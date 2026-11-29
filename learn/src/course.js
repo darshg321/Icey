@@ -42,5 +42,23 @@ export const CHIP = {
   lessons: load(chipMds, chipExs, 'chip', 'chip-').map(l => ({ ...l, path: 'chip' })),
 };
 
-export const lessonById = id => LESSONS.find(l => l.id === id) || CHIP.lessons.find(l => l.id === id);
-export const siblingsOf = l => (l.path === 'chip' ? CHIP.lessons : LESSONS);
+// The Countless track: 26 days of 30 minutes of Verilog (ending in a small Icey
+// build) and 30 on a handwritten-digit reader chip, from spec to verified layout.
+const countlessMds = import.meta.glob('./countless/*/lesson.md', { query: '?raw', import: 'default', eager: true });
+
+export const COUNTLESS = {
+  title: 'Countless',
+  blurb: 'Design a handwritten-digit reader chip with every ternary weight wired into the logic. In 26 self-paced sessions, train the network, verify the RTL on Icey, and build and test an ASIC layout locally. You finish with a documented design and reproducible test results.',
+  phases: [
+    { n: 1, title: 'Week 1: Icey basics, and a network to beat', blurb: 'Wires to counters on the real board; the chip spec, the data and a float baseline.' },
+    { n: 2, title: 'Week 2: UART, and Countless in Verilog', blurb: 'Bytes in and out of Icey; ternary training, your own generator, and first light on the board.' },
+    { n: 3, title: 'Week 3: Bit-exact, then layout', blurb: 'Every digit matching on Icey, GDS, timing, gate-level tests and full-speed measurements.' },
+    { n: 4, title: 'Week 4: Document, verify, and archive', blurb: 'Document the interface and results, run the full regression, and archive a reproducible design.' },
+  ],
+  lessons: load(countlessMds, {}, 'countless', 'countless-').map(l => ({ ...l, path: 'countless' })),
+};
+
+export const TRACKS = { chip: CHIP, countless: COUNTLESS };
+
+export const lessonById = id => LESSONS.find(l => l.id === id) || Object.values(TRACKS).map(t => t.lessons.find(l => l.id === id)).find(Boolean);
+export const siblingsOf = l => (TRACKS[l.path]?.lessons || LESSONS);

@@ -1,58 +1,84 @@
 ---
 title: A button, an LED, and a wire
 part: 1
-blurb: What an FPGA actually is, your first module, and why the LED comes on backwards.
+blurb: What an FPGA is, your first module, and why Icey's LED comes on backwards.
 ---
 
-A normal processor runs a list of instructions, one after another, very fast. An FPGA doesn't run anything. It's a chip full of small logic blocks and a huge grid of switchable wiring, and none of it is connected when the chip powers up. You describe a circuit, a toolchain works out how to build that circuit out of the blocks, and a few hundred kilobytes of configuration data close the right switches. After that the chip *is* your circuit, until you unplug it.
+**How this course works.** The teaching comes from the linked pages, which other people wrote and which explain things better than a summary could. Read each one in full and solve its problems. This page then gives you something to build for Icey, and the tests in the workbench tell you what's wrong without telling you how to fix it. Nothing needs installing until lesson 10. Up to then everything runs in this page, on a simulated copy of the board.
 
-The chip on Icey is a Lattice iCE40UP5K. It has 5,280 logic cells, a bit over a megabit of memory, eight multipliers, and 39 pins you can use. That's small by FPGA standards and it's plenty for everything in this course, including a full Apple I.
+## Read
 
-You describe circuits in a hardware description language. We'll use Verilog, which is what most open-source FPGA tools speak natively and what a lot of the chip industry still uses day to day. It looks a bit like C. That resemblance will mislead you at least once, and that's fine; there's a whole lesson on it later.
-
-## The smallest useful circuit
-
-Icey has a button labelled SW2 and an LED labelled LED1. In the board's pin file those two pins are called `BTN` and `LED`. Here's a circuit that connects them:
-
-```verilog
-module top(
-  input  BTN,
-  output LED
-);
-  assign LED = BTN;
-endmodule
+```resource
+title: FPGAs 1 – What are they?
+url: https://www.fpga4fun.com/FPGAinfo1.html
+source: Jean Nicolle, fpga4fun
+time: 5 min
+do: Read this page and the next one (**How do they work?**). Find out what an FPGA is made of and what "configuring" it means.
 ```
 
-A `module` is a box with pins. The list in brackets says what the pins are called and which way signals flow through them. `top` is just the name of the outermost box, the one whose pins get connected to the real chip's pins. Inside, `assign` makes a permanent connection. It isn't a line of code that runs once. Read it as "LED is always the same as BTN", the way you'd read a wire on a schematic.
+```resource
+title: Getting Started
+url: https://hdlbits.01xz.net/wiki/step_one
+source: HDLBits
+time: 5 min
+do: Make a free account so your answers are saved, then solve it. This is what a `module` and its ports look like.
+```
 
-That's the whole program. No main loop, no setup, nothing to call. The connection exists for as long as the chip is powered.
+```resource
+title: Simple wire
+url: https://hdlbits.01xz.net/wiki/wire
+source: HDLBits
+time: 8 min
+do: Read all of it. Pay attention to what `assign` means and what it doesn't. Solve it.
+```
+
+```resource
+title: Inverter
+url: https://hdlbits.01xz.net/wiki/notgate
+source: HDLBits
+time: 3 min
+do: Solve it. You need `~` today.
+```
+
+```resource
+title: Pull-up resistors
+url: https://learn.sparkfun.com/tutorials/pull-up-resistors/all
+source: SparkFun
+time: 8 min
+do: Read **What is a Pull-up Resistor?**. Icey's button SW2 is wired exactly like the first diagram.
+```
+
+## On Icey
+
+- Button **SW2** is the port `BTN`. It has a 10 kΩ pull-up to 3.3 V and connects to ground when pressed. That makes it **active low**: it reads 0 while pressed.
+- **LED1** is the port `LED`. It's active high: 1 is on.
+- Top-level port names have to match the board's pin file, [`firmware/icey.pcf`](https://github.com/darshg321/Icey/blob/main/firmware/icey.pcf). Open it and find these two.
+
+```predict
+Q: With `assign LED = BTN;`, what does LED1 do when you press and release SW2?
+A: It's on while the button is up and goes off while you hold it down, because the pin reads 1 at rest.
+```
+
+## Build
+
+Press **Run** (or Ctrl+Enter). Yosys turns your Verilog into gates, and the virtual board runs those gates. Hold the button on the board, or hold the space bar.
 
 @exercise wire
 
-Try the exercise now. The workbench on the right has an editor, and when you press **Run** (or Ctrl+Enter) three things happen. Yosys, the open-source synthesis tool, reads your Verilog and turns it into a netlist of logic gates. A simulator built into this page then runs those gates, and the little board under the editor shows the result. Press and hold the button on the virtual board and watch the LED.
-
-## Why it's backwards
-
-If you wired `LED` straight to `BTN`, the LED is on when you're *not* pressing the button and goes off when you press. Your code isn't wrong. The button is.
-
-Look at how SW2 is wired on Icey: one side of the switch goes to ground, and the FPGA pin also has a 10 kΩ resistor to 3.3 V. With the button up, the resistor pulls the pin high and the FPGA reads a 1. Pressing the button connects the pin straight to ground, so it reads 0. Engineers call this *active low*. It's everywhere, because a switch to ground plus a pull-up resistor is the cheapest, most noise-tolerant way to wire a button.
-
-The virtual board copies this exactly, so the same code behaves the same way on the real thing.
-
-To fix it you need an inverter. In Verilog that's `~`, which flips every bit of whatever follows it:
-
-```verilog
-assign LED = ~BTN;
-```
-
 @exercise not-gate
 
-Once that passes, click the **Gates** tab. That diagram is not a drawing of your code; it's the netlist Yosys produced, the same one the simulator is running. You should see one NOT gate between `BTN` and `LED`. Press the button on the board while the Gates tab is open and the wires turn green when they carry a 1.
+Once it passes, open the **Gates** tab. That's the netlist Yosys built, the same one the simulator is running. Compare it with what you wrote.
 
-## What just happened (and what didn't)
+```reflect
+`assign LED = ~BTN;` is not a line that runs over and over. What is it?
+```
 
-There's a habit worth breaking right away. When you wrote `assign LED = ~BTN;` you might picture a tiny program that checks the button and sets the LED, over and over. Nothing like that exists. There's a gate, and electricity moves through it in a fraction of a nanosecond. If you put a thousand `assign` statements in a module, you get a thousand pieces of circuitry all working at the same time. Order doesn't matter; you could write them in any sequence and get the same chip.
+```sidequest
+heading: More practice
+hint: Optional. The rest of HDLBits' "Basics" section.
 
-That idea, that everything happens at once, is the whole reason FPGAs exist, and Part 4 of this course is about exploiting it. For now just keep the picture in your head: you're drawing a circuit, with text.
-
-> **On the real board.** The two lines you wrote will work on Icey as they are, because the port names match the board's pin file. You'll do that in lesson 10. Until then everything happens in the browser, and you don't need to install anything.
+title: Four wires
+link: https://hdlbits.01xz.net/wiki/wire4
+time: 5 min
+why: Several `assign`s at once, and why their order doesn't matter.
+```

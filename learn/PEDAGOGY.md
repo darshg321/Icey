@@ -1,7 +1,21 @@
 # How the lessons are built, and why
 
-The "Make a chip" path follows a handful of findings from learning research that
-hold up across many studies. This is what each one is and where it shows up.
+## Link out, don't rewrite
+
+Every track teaches through other people's writing. A lesson is a goal, a list of
+readings and problems with one line each on what to get out of them, the facts that
+are only true of Icey, and a build with tests. Summaries of the sources are left out
+on purpose: a summary is shorter, but it drops the details, and the details are what
+the learner needs. The sources also stay correct and get better without this site.
+
+Not hand-holding follows from that. Readings say "read all of it" or name the
+sections rather than paraphrasing them. Exercises give a spec and ports rather than
+steps. The tests say *what* is wrong (with a waveform) and not how to fix it, and the
+reference solution only appears after five failed runs or a pass, and only to read.
+
+The rest of this page is the learning research behind the blocks the lessons are
+made of. It was written for the "Make a chip" path, and the course uses the same
+blocks.
 
 ## Retrieval practice and spacing
 

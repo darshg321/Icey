@@ -1,74 +1,79 @@
 ---
 title: Eight wires at once
 part: 1
-blurb: Buses, binary numbers, slicing and gluing bits together, and the one-character operators that summarise a whole bus.
+blurb: Buses, binary numbers, slicing and joining bits, and the reduction operators.
 ---
 
-So far every signal has been one wire carrying one bit. Real designs move numbers around, and a number is just several wires next to each other. Verilog calls that a *vector*; most hardware people call it a bus.
+A signal can be many bits wide. Today you slice buses apart, join them back together, and summarise a whole bus with a single operator.
 
-```verilog
-input  [7:0] sw,    // eight switches: sw[7] down to sw[0]
-output [7:0] led
+```recall
+Q: What's the difference between `a & b` and `a && b`?
+A: `&` works bit by bit and gives a result as wide as its inputs. `&&` treats each side as true or false and gives one bit.
+From: Lesson 2 · [HDLBits: AND gate](https://hdlbits.01xz.net/wiki/andgate)
 ```
 
-`[7:0]` means eight bits, numbered 7 down to 0. Bit 0 is the least significant one, the "ones" column. You can number them `[0:7]` if you want to start an argument with every hardware engineer you'll ever work with, but please don't. `[N-1:0]` is the convention and the rest of this course uses it.
+## Read
 
-Operators you already know work on every bit at once. If `a` and `b` are both 8 bits, `a & b` is eight AND gates side by side, bit 0 with bit 0, bit 1 with bit 1, and so on. `~sw` is eight inverters.
-
-## Numbers
-
-Since buses carry numbers, you need a way to write numbers. Verilog's format is width, an apostrophe, a base letter, then the digits:
-
-```verilog
-8'b1010_0101   // binary. The underscore is ignored, it's only there for you
-8'hA5          // the same value in hex
-8'd165         // and in decimal
-165            // a bare number: decimal, and 32 bits wide
+```resource
+title: Numbers in Verilog
+url: https://projectf.io/posts/numbers-in-verilog/
+source: Will Green, Project F
+time: 15 min
+do: Read up to **Signed Numbers**. You need binary, hex and the `8'b1010_0101` literal syntax. Signed numbers come back in lesson 19.
 ```
-
-Always give the width when you can. A bare `165` is a 32-bit value, and Verilog quietly widens or chops things to make sizes match. That silent resizing is one of the most common sources of bugs in hardware, and Yosys won't warn you about it.
 
 @widget binary
 
-Hex is popular in hardware because each hex digit is exactly four bits. `8'hA5` is `1010` then `0101`. Once you've done this for a few weeks you'll read hex as bit patterns without thinking.
-
-## Pulling bits out and putting them together
-
-You can pick out one bit with `sw[3]`, or a range with `sw[3:0]` (the low four bits, called the low *nibble*, because hardware people are like this). Curly braces glue things together, with the first item becoming the most significant bits:
-
-```verilog
-assign led = {sw[3:0], sw[7:4]};   // swap the two halves
-assign wide = {4'b0000, sw};       // a 12-bit version of sw, padded with zeros
-assign all  = {8{1'b1}};           // eight copies of a 1: 8'b11111111
+```resource
+title: Vectors
+url: https://hdlbits.01xz.net/wiki/vector0
+source: HDLBits
+time: 25 min
+do: Do **Vector0** through **Vector5** in order (use Next at the top of each page). Vector3 (concatenation) and Vector4 (replication) are the ones you'll use most.
 ```
 
-That last one is *replication*: `{n{x}}` is n copies of x, glued together.
+```resource
+title: Vector reversal
+url: https://hdlbits.01xz.net/wiki/vectorr
+source: HDLBits
+time: 5 min
+do: Solve it. It's close to the first build below, so try it without a loop.
+```
 
-None of these operations cost anything on the chip. Picking out bits and rearranging them is just choosing which wires go where. On a CPU, reversing the bits of a byte is a loop or a lookup table; here it's free, and runs in zero time. That's your first taste of a theme: things that are awkward in software are sometimes trivial in hardware, and vice versa.
+```resource
+title: Reduction operators
+url: https://hdlbits.01xz.net/wiki/reduction
+source: HDLBits
+time: 5 min
+do: Solve it. Unary `&`, `|` and `^` cover all three outputs of the second build.
+```
+
+## Build
 
 @exercise mirror
 
-## Summarising a bus
-
-Put `&`, `|` or `^` in front of a bus with nothing on its left and it becomes a *reduction*: the operator gets applied across all the bits of that one bus, producing a single bit.
-
-```verilog
-wire all_on = &sw;   // sw[7] & sw[6] & ... & sw[0]
-wire any_on = |sw;   // is anything set at all?
-wire odd    = ^sw;   // is an odd number of bits set?
-```
-
-That last one deserves a moment. XOR of a bunch of bits is 1 when an odd number of them are 1. It's called *parity*, and it's the simplest error check there is. A serial link can send an extra bit with each byte so that the total number of 1s is always even; if the receiver ever counts an odd number, a bit got flipped on the way. Some kinds of memory store a parity bit alongside every byte for the same reason. A single XOR tree catches any one-bit error.
-
 @exercise reduce
 
-## A catch
-
-Vectors give Verilog's quiet resizing lots of room to bite. Try this in the workbench after you've done the exercises:
-
-```verilog
-wire [3:0] small = sw;      // keeps sw[3:0], silently drops the top four bits
-assign led = small;         // widens back to 8 bits, padding with zeros
+```predict
+Q: `wire [3:0] a = 4'b1111; wire [7:0] b = a + 1;` What is `b`?
+A: 16 (`8'b0001_0000`). The result is as wide as `b`, so the carry has somewhere to go. Assign it to a 4-bit wire instead and you get 0. Widths matter.
 ```
 
-It compiles without a single warning, and half your switches stop doing anything. When something "just doesn't respond", count the bits on both sides of every `=`.
+```reflect
+In `led[7:0]`, which bit is the "first" one, and why does that matter for `{a, b}`?
+```
+
+```sidequest
+heading: More practice
+hint: Optional.
+
+title: Vectorgates
+link: https://hdlbits.01xz.net/wiki/vectorgates
+time: 10 min
+why: Bitwise versus logical operators on whole buses.
+
+title: Gates4
+link: https://hdlbits.01xz.net/wiki/gates4
+time: 5 min
+why: Reductions again, as a 4-input AND/OR/XOR.
+```

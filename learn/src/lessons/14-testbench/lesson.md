@@ -1,116 +1,58 @@
 ---
 title: Testbenches
 part: 3
-blurb: Testing hardware with more hardware description. Icarus Verilog, waveforms in GTKWave, and testbenches that check themselves.
+blurb: Testing hardware with more Verilog. Icarus Verilog, waveforms in GTKWave, and testbenches that check themselves.
 ---
 
-Every exercise so far came with tests, and you've seen how much faster it is to find a bug from "led should be 4 after 3 presses, but it was 7" than from staring at a board. From here on, the projects are bigger and you'll write your own. That's normal practice. In chip companies the people verifying a design often outnumber the people writing it, and lesson 24 explains why.
+Every exercise so far came with tests. From here the projects get bigger and you write your own. On your own machine that means a *testbench*: a Verilog module with no ports that drives your design's inputs and checks its outputs, run in a simulator.
 
-The tests in this site were written in JavaScript, driving the gate-level simulator. On your own machine, the usual way is a *testbench*: a Verilog module that has no ports, instantiates the design under test, wiggles its inputs and checks its outputs. It runs in a Verilog simulator, not on the chip.
-
-## Installing a simulator
-
-Icarus Verilog is small, free, and the standard choice for this:
-
-```sh
-sudo apt install iverilog gtkwave        # Debian, Ubuntu
-brew install icarus-verilog              # macOS (GTKWave: brew install --cask gtkwave)
+```recall
+Q: What do the four commands in an Icey build do, in order?
+A: Yosys synthesises to iCE40 cells (`synth_ice40`), nextpnr places and routes them, icepack writes the bitstream, and `iceyprog.py sram` loads it.
+From: Lesson 13 · [common.mk](https://github.com/darshg321/Icey/blob/main/firmware/examples/common.mk)
 ```
 
-The OSS CAD Suite includes both as well. GTKWave is a waveform viewer, the desktop version of the Waves tab you've been using.
+## Read
 
-## A first testbench
-
-Take the PWM dimmer from lesson 12, as its own module in `pwm.v`:
-
-```verilog
-module pwm(input clk, input [7:0] duty, output out);
-  reg [7:0] count = 0;
-  always @(posedge clk) count <= count + 1;
-  assign out = (count < duty);
-endmodule
+```resource
+title: Getting Started With Icarus Verilog
+url: https://steveicarus.github.io/iverilog/usage/getting_started.html
+source: Icarus Verilog
+time: 10 min
+do: Install it (`sudo apt install iverilog gtkwave` on Debian or Ubuntu, `brew install icarus-verilog` on macOS, or use the OSS CAD Suite), then work through the example.
 ```
 
-And here's a testbench for it, in `pwm_tb.v`:
-
-```verilog
-`timescale 1ns / 1ps
-
-module pwm_tb;
-  reg clk = 0;
-  always #5 clk = ~clk;              // a 100 MHz clock: flips every 5 ns
-
-  reg  [7:0] duty;
-  wire       out;
-  pwm dut(.clk(clk), .duty(duty), .out(out));
-
-  integer i, on;
-  initial begin
-    $dumpfile("pwm.vcd");
-    $dumpvars(0, pwm_tb);
-
-    duty = 64;
-    on = 0;
-    for (i = 0; i < 256; i = i + 1) begin
-      @(posedge clk);
-      if (out) on = on + 1;
-    end
-    if (on != 64) $display("FAIL: duty 64 gave %0d clocks on", on);
-    else          $display("ok: duty 64");
-
-    $finish;
-  end
-endmodule
+```resource
+title: Testbenches on HDLBits
+url: https://hdlbits.01xz.net/wiki/tb/clock
+source: HDLBits
+time: 30 min
+do: Solve **Tb/clock**, **Tb/tb1**, **Tb/and**, **Tb/tb2** and **Tb/tff** in order. `initial`, `#` delays, `@(posedge clk)` and `$display` are all here.
 ```
 
-A lot of new language is in there, and none of it can be synthesised, so you'll never put any of it on a chip.
-
-`` `timescale 1ns / 1ps`` says that delays are in nanoseconds. `#5` means "wait 5 ns", so `always #5 clk = ~clk;` is a free-running clock. Delays only exist in simulation; there's no way to build "wait 5 ns" out of LUTs.
-
-`initial begin ... end` runs once, from time zero, like a normal program. Inside it you can use loops, `integer` variables, and `@(posedge clk)`, which means "wait here until the next rising edge of clk". This is the one place in Verilog where it really does behave like software, because it *is* software: a script for the simulator.
-
-`$display` prints, with C-style formatting. `$dumpfile` and `$dumpvars` record every signal into a VCD file for GTKWave. `$finish` ends the simulation, which is important because the clock would otherwise run forever.
-
-Build and run it:
-
-```sh
-iverilog -g2012 -o pwm_sim pwm_tb.v pwm.v
-vvp pwm_sim
-gtkwave pwm.vcd
+```resource
+title: Launching GTKWave
+url: https://gtkwave.github.io/gtkwave/quickstart/launching.html
+source: GTKWave
+time: 10 min
+do: Read **Launching GTKWave** and **Displaying Waveforms**. You'll open the `.vcd` file your testbench writes with `$dumpfile` and `$dumpvars`.
 ```
 
-`iverilog` compiles the Verilog into a simulation, and `vvp` runs it. In GTKWave, expand `pwm_tb` on the left, select the signals, and press Insert to show them.
-
-## Make it check itself
-
-The testbench above prints "ok" or "FAIL". That's already better than reading waveforms, but it only checks one duty value. The real power comes from loops and a reference: compute what the answer should be, compare against what the design did, and complain loudly when they disagree.
-
-```verilog
-integer d, errors = 0;
-initial begin
-  for (d = 0; d < 256; d = d + 1) begin
-    duty = d;
-    repeat (256) @(posedge clk);       // let it settle into the new duty
-    on = 0;
-    repeat (256) begin
-      @(posedge clk);
-      if (out) on = on + 1;
-    end
-    if (on != d) begin
-      $display("FAIL: duty %0d gave %0d", d, on);
-      errors = errors + 1;
-    end
-  end
-  $display("%0d errors", errors);
-  $finish;
-end
+```resource
+title: Verilog, Formal Verification and Verilator Beginner's Tutorial
+url: https://zipcpu.com/tutorial/
+source: Dan Gisselquist, ZipCPU
+time: 10 min
+do: Read the introduction and look at the lesson list. It's a whole second course, built around simulation and formal checks. Lesson 24 comes back to it.
 ```
 
-That's every possible input, checked in well under a second. A *self-checking* testbench like this can run every time you change the design, and a test that can run automatically is a test that does get run. Put a `test` target in your Makefile that does it.
+## Build
 
-## Project: find the bug
+1. Put your PWM dimmer from lesson 12 in `pwm.v`. Write `pwm_tb.v` that tries **every** duty value from 0 to 255 and counts how many clocks out of 256 the output is high. It should print one line per failure and a total at the end. Run it with `iverilog` and `vvp`, and look at one duty value in GTKWave.
+2. Break `pwm.v` on purpose (`<=` instead of `<`, say) and check your testbench catches it. A test that can't fail proves nothing.
+3. Add a `test` target to your lesson 13 Makefile.
 
-Here's a debouncer with a bug in it. It works fine if you press the button gently. Write a testbench that finds the problem, then fix it.
+**Project: find the bug.** This debouncer works when you press the button cleanly. Write a testbench that shows it failing, then fix it.
 
 ```verilog
 module debounce(input clk, input btn, output reg stable = 1);
@@ -127,8 +69,13 @@ module debounce(input clk, input btn, output reg stable = 1);
 endmodule
 ```
 
-Things your testbench should try: a clean press held for 10 ms; a press that bounces for 3 ms; a series of short glitches, each 1 ms long with 1 ms gaps, going on for 20 ms. Generate the bounce with a loop and `$random`. Write each case as its own block, check `stable` at the end of each, and print what you expected and what you got.
+Try at least three inputs: a clean press held for 10 ms, a press that bounces for 3 ms, and a run of 1 ms glitches with 1 ms gaps lasting 20 ms. Use a loop and `$random` for the bounce. Print what you expected and what you got for each.
 
-If you get stuck, compare it line by line with the debouncer from lesson 8. The difference is one missing line, and it's the kind of bug that would pass a demo and fail in the field.
+```predict
+Q: Lesson 8's tests tried one glitch shorter than the debounce time. Would this buggy design have passed them?
+A: Yes. One glitch can't fill the timer. A test suite only proves what it tries.
+```
 
-Notice that the tests in lesson 8 would have passed this design. They tried one glitch, and one glitch isn't enough to trip it. A test suite only proves the things it tries, which is the problem lesson 24 spends its whole length on.
+```reflect
+What did your testbench check that the lesson 8 tests didn't?
+```

@@ -1,40 +1,64 @@
 ---
 title: Meet Icey
 part: 2
-blurb: The real board, what's on it, getting the tools installed, and putting your first design on an actual chip.
+blurb: The real board, the tools, and your first design on an actual chip.
 ---
 
-Everything up to now ran inside this page. The circuits were real, in the sense that they were the exact gates Yosys would have built, but the electricity was imaginary. Time to change that.
+Everything until now ran in this page. Today the same Verilog goes onto the iCE40 on Icey. There's no outside tutorial for this board, so this lesson has more text of its own than the others. All of it is about Icey itself.
 
 ![The Icey board](img/icey-photo.webp)
 
-## A tour
+```recall
+Q: What are the three parts of every state machine you wrote in lesson 9?
+A: A state register, next-state logic, and output logic.
+From: Lesson 9 · [HDLBits: Fsm1](https://hdlbits.01xz.net/wiki/fsm1)
+```
 
-Going round the board from the chip outwards:
+## Read
 
-**The FPGA** in the middle-left is the iCE40UP5K, in a 48-pin package 7 mm across. It has 5,280 logic cells, 30 blocks of 4-kilobit RAM, 4 large blocks of 256-kilobit RAM (128 KB in total), 8 multiplier blocks, and a PLL for making clocks. You'll use every one of those before the end of the course.
+```resource
+title: Icey firmware and bring-up notes
+url: https://github.com/darshg321/Icey/blob/main/firmware/README.md
+source: Icey repository
+time: 15 min
+do: Read **Firmware loaded on the board**, **What doesn't work**, **Quick start (Linux)**, **iceyprog.py**, and **4. Other hardware facts worth knowing**. Everything in this lesson comes from there.
+```
 
-**The programmer** is the big square chip bottom-right, an FTDI FT2232H. It's a USB-to-everything converter with two independent channels. Channel A talks SPI to the FPGA and the flash chip, and that's how bitstreams get loaded. Channel B is a plain serial port wired to two FPGA pins, so once your design is running it can talk to your computer. That's lesson 15.
+```resource
+title: iCE40 UltraPlus Family Data Sheet
+url: https://www.latticesemi.com/view_document?document_id=51968
+source: Lattice Semiconductor
+time: 15 min
+do: Read **General Description** and **Features**, and look at the UP5K column of the family table. Find the number of logic cells, block RAMs, SPRAM blocks and DSPs. You'll use every one of them in this course.
+```
 
-**The flash** (the 8-pin chip labelled QSPI FLASH) holds 16 MB. An FPGA's configuration lives in SRAM, which forgets everything when the power goes, so normally a board stores its bitstream in a flash chip and the FPGA reads it back at power-up.
+```resource
+title: iCE40 Technology Library: SB_HFOSC
+url: https://www.latticesemi.com/view_document?document_id=52206
+source: Lattice Semiconductor
+time: 10 min
+do: Go to section **7.4.1 SB_HFOSC** (page 154). Read the ports, the `CLKHF_DIV` parameter and the Verilog instantiation. You'll write one at the end of this lesson.
+```
 
-**The USB host chip** next to the PERIPHERAL USB-C port is a MAX3421E. It lets the FPGA be a USB host, so you can plug a keyboard straight into Icey. **The microSD slot** and the USB host chip share one SPI bus. There's a **VGA connector** along the bottom edge, driven by a little resistor network that turns 8 FPGA pins into 256 colours.
+## What's on the board
 
-**The human interface** is modest: LED1 (pin `LED`, active high), an RGB LED, the button SW2 (pin `BTN`, active low, as you know), and a RESET button. A second LED, LED2, lights up when the FPGA *isn't* configured, which is a handy "is my design loaded?" check. Down the left side is a header with nine spare FPGA pins (`P1` to `P9`) plus ground, 3.3 V and 5 V.
+| | Port name | Notes |
+|---|---|---|
+| LED1 | `LED` | active high |
+| Button SW2 | `BTN` | active low, 10 kΩ pull-up |
+| RGB LED | `RGB0` red, `RGB1` **blue**, `RGB2` **green** | active low (lesson 12) |
+| LED2 | none | lit while the FPGA is **not** configured, so it goes out when your design loads |
+| SW3 (RESET) | none | wipes the FPGA, so the design has to be loaded again |
+| Header J1 | `P1` … `P9` | spare pins, plus GND, 3.3 V and 5 V |
 
-The full pin list is in `firmware/icey.pcf` in the Icey repository. Every name you use for a top-level port must match a name in that file, which is why the browser board has been using `LED` and `BTN` all along.
+The full list is in [`firmware/icey.pcf`](https://github.com/darshg321/Icey/blob/main/firmware/icey.pcf).
 
-## Two quirks of this board
+Two things are different from most boards:
 
-Every board has quirks, and these two are worth knowing on day one.
+- **No clock crystal for the FPGA.** You use the iCE40's internal oscillator, `SB_HFOSC`: 48 MHz ±10%, divided down to 12 MHz in this course.
+- **Rev 1 can't boot from its flash.** Loading over USB works every time, but the design is gone after power-off. Load it again after every power-up.
 
-**There is no clock crystal.** Most FPGA boards have a crystal oscillator wired to a clock pin. Icey uses the oscillator built into the iCE40 itself, a block called `SB_HFOSC`. It runs at 48 MHz and has a divider, so you can get 48, 24, 12 or 6 MHz. It's not very precise, within about 10% according to the datasheet, but in practice the one on the bring-up board was close enough for a 3-megabaud serial link. The examples all use 12 MHz, and so does this course.
-
-**This revision can't boot from its flash.** On rev 1 of the board, two data lines between the FPGA and the flash are swapped relative to what the iCE40 expects when it boots. Loading a design over USB works perfectly, and the flash itself works fine from your own logic (lesson 21 reads it), but the FPGA can't load itself from flash at power-up. So after you unplug Icey, the design is gone and you need to load it again. It takes about a second. Rev 2 fixes the wiring.
-
-## Installing the tools
-
-Up to now you've needed nothing but a browser. For the real board you need a way to send bitstreams over USB, and a few lessons from now you'll want the full toolchain on your own machine. The Icey repository has a script that sets everything up on Linux:
+## Set up (Linux, 5 minutes)
 
 ```sh
 git clone --recurse-submodules https://github.com/darshg321/Icey
@@ -42,51 +66,36 @@ cd Icey
 firmware/tools/setup.sh
 ```
 
-It makes a Python virtual environment in `~/.local/share/icey/venv` with Yosys, nextpnr and icepack (the same WebAssembly builds this site uses, packaged for the command line) and `pyftdi`, then installs a udev rule so your user account can open the board's USB chip. That last step asks for your password. **Unplug Icey and plug it back in afterwards**, because the new permissions only apply to newly connected devices.
+This makes a Python environment in `~/.local/share/icey/venv` with Yosys, nextpnr, icepack and `pyftdi`. It also installs a udev rule (it asks for your password) so your user can open the board's USB chip. **Unplug the board and plug it back in afterwards.** Use the USB-C port marked PROGRAMMER; the other one is for keyboards.
 
-Use the USB-C port labelled PROGRAMMER. The other one is the USB host port, for keyboards.
-
-## Getting a design onto the chip
-
-There are three routes, and you'll end up using all of them.
-
-**From this site.** Every exercise has a **build for Icey** button. It runs Yosys and nextpnr right here in the page, then gives you a bitstream. In Chrome or Edge you can press **Upload to Icey** and the page loads it over USB using WebUSB. In other browsers, download the `.bin` file and load it with `iceyprog`:
+Check it can see the board:
 
 ```sh
-~/.local/share/icey/venv/bin/python firmware/tools/iceyprog.py sram design.bin
+~/.local/share/icey/venv/bin/python firmware/tools/iceyprog.py id
 ```
 
-`iceyprog` is Icey's programmer. Stock tools like `iceprog` expect a different pin layout on the FTDI chip and can't load this board; the README in `firmware/` explains why if you're curious. When the load works it prints `CDONE = 1`, LED2 goes out, and your design starts running.
+It should print the flash ID, `ef 40 18`. If it can't open the device, replug the board.
 
-**From Icestudio.** A graphical tool where you wire blocks together, and you can put Verilog inside blocks. The next lesson but one is all about it.
+Don't use the `iceprog` that comes with other FPGA toolchains. It expects a different FTDI pin layout and can't load Icey. The README explains why.
 
-**From the command line.** `make prog` in any example folder. Part 3 starts there.
+## Build
 
-## Your first real circuit
+Press **build for Icey**. The chip view shows where your design was placed on the iCE40. Then load it, either way:
 
-Go back to lesson 1's design, the one where the LED lights while you hold the button. It's already in the workbench. Press **build for Icey**. You'll see the chip view: a map of the iCE40 with the few cells your design uses lit up. Then upload it, by button or by `iceyprog`, and press SW2 on the real board.
+- **Download .bin**, then `~/.local/share/icey/venv/bin/python firmware/tools/iceyprog.py sram ~/Downloads/first-light.bin` (the file is named after the exercise). When it works it prints `CDONE = 1` and LED2 goes out. This is the tested route.
+- **Upload to Icey (USB)** in Chrome or Edge, which runs the same steps over WebUSB. It hasn't been tried on a real board yet, so if it fails, use `iceyprog.py`.
 
 @exercise first-light
 
-It's a small thing, an LED and a button, but take a second with it. Your text went through the same synthesis tool, the same placer and router, the same bitstream packer that people use for satellite and particle-detector designs, and now there's a physical path through the chip from pin 6 to pin 9 that didn't exist a minute ago.
-
-## The clock, for real
-
-Now the blink from lesson 6. The browser gave you `clk` for free. On Icey you make it yourself, by placing an `SB_HFOSC`:
-
-```verilog
-wire clk;
-SB_HFOSC #(.CLKHF_DIV("0b10")) osc (
-  .CLKHFEN(1'b1),    // enable the output
-  .CLKHFPU(1'b1),    // power the oscillator up
-  .CLKHF(clk)        // 48 MHz divided by 4: 12 MHz
-);
-```
-
-This is an instantiation, just like the full adders in lesson 4, except the module isn't one you wrote. `SB_HFOSC` is a *primitive*: a block of hardware that physically exists on the iCE40, which Yosys knows about. The `#(...)` sets a parameter, the divider. `"0b10"` divides by 4; `"0b00"`, `"0b01"` and `"0b11"` give 48, 24 and 6 MHz.
-
-The browser simulator can't run primitives like this one (it only knows gates and flip-flops), so this exercise goes straight to the build. Notice that you never had to write this in Part 1: when a design has a `clk` input, the workbench's **build for Icey** quietly wraps it in this same oscillator. Now you know what that wrapper does.
+So far **build for Icey** has added the oscillator for you whenever your design had a `clk` input. Now write it yourself from the Technology Library page. The simulator can't run Lattice primitives, so this exercise is checked on the real build.
 
 @exercise hfosc
 
-If your LED blinks a little faster or slower than once a second, that's the internal oscillator's tolerance. Time it against a stopwatch over a minute if you're curious how far off your particular chip is.
+```predict
+Q: HFOSC is 48 MHz ±10%. If your chip's oscillator runs 5% fast, how long does your "1 second" blink really take?
+A: About 0.95 s. Every timing in your design scales with the oscillator. That's fine for an LED, but a serial port only tolerates a few percent of error (lesson 15).
+```
+
+```reflect
+What exactly happens, step by step, between pressing **build for Icey** and LED2 going out?
+```

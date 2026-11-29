@@ -181,10 +181,13 @@ register('reflect', (el, { src }) => {
   ta.oninput = () => { clearTimeout(t); t = setTimeout(() => { localStorage.setItem(key, ta.value); el.querySelector('.saved').textContent = 'Saved in this browser.'; }, 400); };
 });
 
+// An optional first block with `heading:` and `hint:` replaces the default
+// title (the chip path's "Beyond the VGA").
 register('sidequest', (el, { src }) => {
-  el.innerHTML = '<div class="wtitle">Beyond the VGA</div><p class="whint">Optional, and best on a different day from the session: general Verilog your chip doesn’t need, but your next one will.</p>';
-  for (const b of blocks(src)) {
-    const f = fields(b);
+  const all = blocks(src).map(fields);
+  const head = all[0] && all[0].heading != null ? all.shift() : {};
+  el.innerHTML = `<div class="wtitle">${esc(head.heading || 'Beyond the VGA')}</div><p class="whint">${mdi(head.hint || 'Optional, and best on a different day from the session: general Verilog your chip doesn’t need, but your next one will.')}</p>`;
+  for (const f of all) {
     const internal = f.link.startsWith('#');
     const a = document.createElement(internal ? 'a' : 'button');
     a.className = 'sq';

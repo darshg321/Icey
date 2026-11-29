@@ -17,6 +17,15 @@ runs the real open-source toolchain in the browser:
 command line, testbenches, UART, memory, VGA, timing → Game of Life, SPI, a CPU of
 your own, an Apple I running the Woz Monitor, and ASIC-style verification.
 
+The lessons don't explain Verilog themselves. Each one links the human-written
+material that does it best (HDLBits, Project F, fpga4fun, ZipCPU, Yosys and Lattice
+docs, datasheets) with a line on what to read or solve, then gives a build for Icey
+with tests that say what's wrong. The only prose of the site's own is about Icey
+itself (pins, active-low parts, the internal oscillator, the rev-1 quirks) and the
+specs the tests check (the Icey-8 instruction set, the Apple I memory map). The
+reference solution stays hidden until five failed runs or a pass, and can't be
+pasted into the editor.
+
 There's also **Make a chip** (`src/chip/`): one project in 14 sessions of about
 30 minutes, a VGA graphics chip from a first line of Verilog to a GF180 layout ready
 for the Hack Club #asic shared chip. Sessions are built from learning blocks
@@ -26,6 +35,12 @@ the lesson, and later sessions start from the learner's own code from the sessio
 before (`carry`). Why it's built that way, with sources: [PEDAGOGY.md](PEDAGOGY.md).
 The board part `icey` is a perspective-corrected photo of the real board with the
 LEDs, SW2, SW3 and header pins P1–P9 placed from the PCB coordinates.
+
+There's also **Countless** (`src/countless/`): 26 self-paced sessions on designing a
+handwritten-digit reader chip with ternary weights. The Icey builds become the chip's
+FPGA test rig. You'll check the results against a software model, create an ASIC layout
+locally with OpenROAD Flow Scripts, and archive the design with its constraints,
+netlist, layout and test reports. The project stops at design and verification.
 
 ## Running it
 
@@ -69,6 +84,12 @@ src/
   widgets/                      interactive figures used inside lessons
   lib/verilog-6502/             Arlet Ottens' 6502 core (used by the Apple I lesson)
 ```
+
+Lesson blocks: `resource`, `recall`, `predict`, `parsons`, `reflect` and `sidequest`
+fenced blocks work in every track (see `src/widgets/learning.js`). A `sidequest`
+can start with a `heading:`/`hint:` block to replace its default "Beyond the VGA" title.
+Sites that refuse to be framed are listed in `NO_FRAME` in `src/main.js` and open in a
+new tab instead of the side reader.
 
 Exercise options worth knowing: `testTop` / `testParams` test a submodule with
 smaller timing constants, `simParams` does the same for the virtual board,
