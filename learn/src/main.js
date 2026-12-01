@@ -49,7 +49,7 @@ function home(focus) {
     <section class="hero">
       <div class="hero-text">
         <h1>Learn hardware by building it.</h1>
-        <p>Verilog and FPGAs on <a href="https://github.com/darshg321/Icey">Icey</a>, an Uno-sized iCE40 board. The real toolchain runs in this page: Yosys turns your code into gates, a simulator runs those gates on a picture of the board, and nextpnr builds a bitstream for the real one. The explaining is done by the people who wrote the best material on each topic (HDLBits, Project F, fpga4fun, ZipCPU, the datasheets), and this site links you to it, then gives you something to build and tests that tell you what's wrong.</p>
+        <p>Learn Verilog through a compilation of human-written resources across the internet! Run on the <a href="https://github.com/darshg321/Icey">Icey</a> iCE40-UP5K board, and even upload to the board with the site itself, using Yosys, simulators and nextpnr.</p>
         <div class="paths">
           <a class="path start" href="#/l/${nextCourse.id}">
             <b>Start here: the course</b>
