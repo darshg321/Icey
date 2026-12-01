@@ -3,3 +3,5 @@ node_modules/
 public/vendor/
 public/yowasp/
 scratch/
+.vercel
+.env*
