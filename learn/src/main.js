@@ -6,6 +6,21 @@ import { progress } from './progress.js';
 import { warmUp, onToolchainProgress } from './engine/toolchain.js';
 import { mountWidgets } from './widgets/index.js';
 import './widgets/all.js';
+import { inject, pageview } from '@vercel/analytics';
+import { injectSpeedInsights } from '@vercel/speed-insights';
+
+// Routing is hash-based, so page views are reported manually: one per lesson or
+// home tab, with the hash folded into the path (exercise switches don't count).
+inject({ disableAutoTrack: true, beforeSend: e => ({ ...e, url: e.url.split('#')[0] }) });
+injectSpeedInsights({ beforeSend: e => ({ ...e, url: e.url.split('#')[0] }) });
+let lastPage = null;
+function trackPage(parts) {
+  const isLesson = parts[0] === 'l' && parts[1];
+  const path = '/' + (isLesson ? `l/${parts[1]}` : parts[0] || '');
+  if (path === lastPage) return;
+  lastPage = path;
+  pageview({ path, route: isLesson ? '/l/[lesson]' : path });
+}
 
 const app = document.getElementById('app');
 const BASE = import.meta.env.BASE_URL;
@@ -233,6 +248,7 @@ function lesson(id) {
 
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
+  trackPage(parts);
   if (parts[0] === 'l' && parts[1]) {
     if (app.dataset.lesson === parts[1]) { if (parts[2]) selectById(parts[2]); return; }
     app.dataset.lesson = parts[1];
