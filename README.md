@@ -1,12 +1,12 @@
 # Icey
 
-<img src="assets/DEMO.gif" alt="demo" width="720">
+<img src="assets/DEMO.gif" alt="Icey running Conway's Game of Life on a monitor" width="720">
 
-<img src="assets/BUILD.png" alt="build" height="468">
+<img src="assets/BUILD.png" alt="Close-up of the assembled Icey FPGA board" height="468">
 
 an Uno-sized FPGA iCE40-UP5K board for learning!
 
-*conway's game of life running on icey, 128 cells computed every clock! full videos: [through an HDMI adapter](assets/DEMO.mp4), [on a VGA monitor](assets/DEMO_PUREVGA.mp4)*
+*conway's game of life running on icey, 128 cells computed every clock! videos: [through an HDMI adapter](assets/DEMO.mp4), [on a VGA monitor](assets/DEMO_PUREVGA.mp4)*
 
 it features:
 - integrated VGA connector with display out
@@ -76,6 +76,8 @@ monitor, add `--purevga` and the board runs on its own.
 | PCB      | 5   | 7.00         |
 | Assembly | 2   | 106.51       |
 
+big shoutout to PCBWay for sponsoring the board! it's excellent quality, i would
+highly recommend using them!
 
 ### Contact
 email me at darshg321 (@) gmail.com :)
