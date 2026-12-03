@@ -18,6 +18,11 @@ it features:
 - LEDs
 - buttons
 
+Huge thanks to PCBWay for sponsoring the board! It's excellent quality, i would
+highly recommend using them for any manufacturing and assembly services, they
+were very helpful with picking out the specific parts and making sure it was
+what I wanted before production!
+
 # Firmware
 
 tools, examples and bring-up notes are in [`firmware/`](firmware/README.md). to run the demo:
@@ -76,8 +81,6 @@ monitor, add `--purevga` and the board runs on its own.
 | PCB      | 5   | 7.00         |
 | Assembly | 2   | 106.51       |
 
-big shoutout to PCBWay for sponsoring the board! it's excellent quality, i would
-highly recommend using them!
 
 ### Contact
 email me at darshg321 (@) gmail.com :)
