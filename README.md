@@ -18,10 +18,12 @@ it features:
 - LEDs
 - buttons
 
-Huge thanks to PCBWay for sponsoring the board! It's excellent quality, i would
-highly recommend using them for any manufacturing and assembly services, they
-were very helpful with picking out the specific parts and making sure it was
-what I wanted before production!
+Huge thanks to PCBWay
+(https://www.pcbway.com/project/shareproject/Icey_An_FPGA_Learning_Board_0f9a8eaf.html,
+https://www.pcbway.com/orderonline.aspx) for sponsoring the board! It's
+excellent quality, i would highly recommend using them for any manufacturing and
+assembly services, they were very helpful with picking out the specific parts
+and making sure it was what I wanted before production!
 
 # Firmware
 
